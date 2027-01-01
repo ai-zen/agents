@@ -209,11 +209,7 @@ export class McpConnections {
       await this.withConnectTimeout(entry, entry.pending, CONNECT_TIMEOUT_MS);
 
       if (entry.cancelled || entry.state === "disconnected") {
-        throw new Error(
-          this.t("连接 MCP 服务器「{server}」已取消：连接过程中被断开，使用时将重新连接", {
-            server: server.id,
-          }),
-        );
+        throw this.cancelledError(server.id);
       }
       if (entry.manifest === undefined) {
         throw new Error(
@@ -252,6 +248,14 @@ export class McpConnections {
     entry.manifest = undefined;
     entry.pending = undefined;
     entry.idleTimer = undefined;
+  }
+
+  private cancelledError(server_id: string): Error {
+    return new Error(
+      this.t("连接 MCP 服务器「{server}」已取消：连接过程中被断开，使用时将重新连接", {
+        server: server_id,
+      }),
+    );
   }
 
   private async withConnectTimeout(
@@ -307,58 +311,85 @@ export class McpConnections {
       this.elicitation.answer(currentElicitationSession(client), request.params, server.id),
     );
 
+    const manifest = await this.collectManifest(client, server.id);
+
+    if (entry.cancelled) {
+      await this.closeQuietly(client, transport);
+      throw this.cancelledError(server.id);
+    }
+
+    this.attachTransportHandlers(entry, transport, server.id);
+
+    entry.client = client;
+    entry.transport = transport;
+    entry.manifest = manifest;
+    entry.state = "connected";
+    entry.pending = undefined;
+    entry.idleTimer = this.scheduleIdle(entry);
+  }
+
+  private async collectManifest(client: Client, server_id: string): Promise<McpServerManifest> {
     const capabilities = client.getServerCapabilities();
     const tools: McpToolDef[] = [];
     const resources: McpResourceDef[] = [];
     const skills: McpSkillDef[] = [];
 
     if (capabilities?.tools) {
-      try {
-        const listed = await client.listTools();
-        for (const tool of listed.tools ?? []) {
-          const taskSupport = tool.execution?.taskSupport;
-          tools.push({
-            name: tool.name,
-            description: tool.description ?? "",
-            inputSchema: (tool.inputSchema ?? {}) as unknown as Record<string, unknown>,
-            ...(taskSupport === undefined ? {} : { execution: { taskSupport } }),
-          });
-        }
-      } catch (cause) {
-        this.app.log.warn(
-          this.t("[mcp] 列出「{server}」的工具失败：{why}", {
-            server: server.id,
-            why: describe(cause),
-          }),
-        );
+      const listed = await this.attempt(
+        () => client.listTools(),
+        (cause) =>
+          this.app.log.warn(
+            this.t("[mcp] 列出「{server}」的工具失败：{why}", {
+              server: server_id,
+              why: describe(cause),
+            }),
+          ),
+      );
+      for (const tool of listed?.tools ?? []) {
+        const taskSupport = tool.execution?.taskSupport;
+        tools.push({
+          name: tool.name,
+          description: tool.description ?? "",
+          inputSchema: (tool.inputSchema ?? {}) as unknown as Record<string, unknown>,
+          ...(taskSupport === undefined ? {} : { execution: { taskSupport } }),
+        });
       }
     }
 
     if (capabilities?.resources) {
-      try {
-        const listed = await client.listResources();
-        for (const resource of listed.resources ?? []) {
-          resources.push({
-            uri: resource.uri,
-            name: resource.name,
-            ...(resource.description === undefined ? {} : { description: resource.description }),
-            ...(resource.mimeType === undefined ? {} : { mimeType: resource.mimeType }),
-          });
-        }
-      } catch (cause) {
-        this.app.log.warn(
-          this.t("[mcp] 列出「{server}」的资源失败：{why}", {
-            server: server.id,
-            why: describe(cause),
-          }),
-        );
+      const listed = await this.attempt(
+        () => client.listResources(),
+        (cause) =>
+          this.app.log.warn(
+            this.t("[mcp] 列出「{server}」的资源失败：{why}", {
+              server: server_id,
+              why: describe(cause),
+            }),
+          ),
+      );
+      for (const resource of listed?.resources ?? []) {
+        resources.push({
+          uri: resource.uri,
+          name: resource.name,
+          ...(resource.description === undefined ? {} : { description: resource.description }),
+          ...(resource.mimeType === undefined ? {} : { mimeType: resource.mimeType }),
+        });
       }
     }
 
     const skillsClient = new SkillsClient(client, { skipInvalid: true });
     if (skillsClient.supported) {
-      try {
-        const listing = await skillsClient.list();
+      const listing = await this.attempt(
+        () => skillsClient.list(),
+        (cause) =>
+          this.app.log.warn(
+            this.t("[mcp] 列出「{server}」的技能失败：{why}", {
+              server: server_id,
+              why: describe(cause),
+            }),
+          ),
+      );
+      if (listing !== undefined) {
         for (const skill of listing.skills) {
           skills.push({
             uri: skill.uri,
@@ -369,7 +400,7 @@ export class McpConnections {
         if (listing.invalid.length > 0) {
           this.app.log.warn(
             this.t("[mcp] 「{server}」提供的技能中 {count} 条无效：{entries}", {
-              server: server.id,
+              server: server_id,
               count: listing.invalid.length,
               entries: listing.invalid
                 .map((item) => `${item.uri ?? `<#${item.index}>`}（${item.reason}）`)
@@ -377,25 +408,29 @@ export class McpConnections {
             }),
           );
         }
-      } catch (cause) {
-        this.app.log.warn(
-          this.t("[mcp] 列出「{server}」的技能失败：{why}", {
-            server: server.id,
-            why: describe(cause),
-          }),
-        );
       }
     }
 
-    if (entry.cancelled) {
-      await this.closeQuietly(client, transport);
-      throw new Error(
-        this.t("连接 MCP 服务器「{server}」已取消：连接过程中被断开，使用时将重新连接", {
-          server: server.id,
-        }),
-      );
-    }
+    return { tools, resources, skills };
+  }
 
+  private async attempt<T>(
+    run: () => Promise<T>,
+    onError: (cause: unknown) => void,
+  ): Promise<T | undefined> {
+    try {
+      return await run();
+    } catch (cause) {
+      onError(cause);
+      return undefined;
+    }
+  }
+
+  private attachTransportHandlers(
+    entry: ConnectionEntry,
+    transport: Transport,
+    server_id: string,
+  ): void {
     const previousOnClose = transport.onclose;
     transport.onclose = () => {
       previousOnClose?.();
@@ -406,18 +441,11 @@ export class McpConnections {
       previousOnError?.(error);
       this.app.log.warn(
         this.t("[mcp] 与「{server}」之间的传输出错：{why}", {
-          server: server.id,
+          server: server_id,
           why: describe(error),
         }),
       );
     };
-
-    entry.client = client;
-    entry.transport = transport;
-    entry.manifest = { tools, resources, skills };
-    entry.state = "connected";
-    entry.pending = undefined;
-    entry.idleTimer = this.scheduleIdle(entry);
   }
 
   private markDisconnected(entry: ConnectionEntry): void {

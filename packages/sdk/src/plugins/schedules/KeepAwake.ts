@@ -91,23 +91,13 @@ export class KeepAwake {
         detached: awake.detached,
       });
     } catch (cause) {
-      this.log.info(
-        this.t("无法防止系统睡眠（启动「{command}」失败：{why}）", {
-          command: awake.command,
-          why: cause instanceof Error ? cause.message : String(cause),
-        }),
-      );
+      this.logSpawnFailure(awake.command, cause);
       return;
     }
     this.child = child;
     child.on("error", (cause: Error) => {
       if (this.child === child) this.child = undefined;
-      this.log.info(
-        this.t("无法防止系统睡眠（启动「{command}」失败：{why}）", {
-          command: awake.command,
-          why: cause.message,
-        }),
-      );
+      this.logSpawnFailure(awake.command, cause);
     });
     child.on("exit", (code, signal) => {
       if (this.child !== child) return;
@@ -134,5 +124,14 @@ export class KeepAwake {
       } catch {}
     }
     child.kill();
+  }
+
+  private logSpawnFailure(command: string, cause: unknown): void {
+    this.log.info(
+      this.t("无法防止系统睡眠（启动「{command}」失败：{why}）", {
+        command,
+        why: cause instanceof Error ? cause.message : String(cause),
+      }),
+    );
   }
 }

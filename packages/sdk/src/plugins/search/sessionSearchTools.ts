@@ -1,7 +1,7 @@
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import { ArgsTool, numberArg, stringArg } from "../builtin-tools/args.js";
+import { ArgsTool, json, numberArg, requireCaller, stringArg } from "../builtin-tools/args.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import type { MessageRow } from "../../store/Store.js";
 import { FIND_SESSION_CONTENT_TOOL, READ_SESSION_CONTENT_TOOL } from "./names.js";
@@ -28,14 +28,16 @@ interface Rejection {
 
 function rejected(reason: string, hint: string): string {
   const body: Rejection = { rejected: reason, hint };
-  return JSON.stringify(body);
+  return json(body);
 }
 
 async function callerRowOf(app: SessionSearchDeps, ctx: ToolCallContext, tool: string) {
-  const id = ctx.session_id;
-  if (id === undefined || id === "") {
-    throw new Error(app.translator.t("无法使用「{tool}」：该 agent 不属于任何会话", { tool }));
-  }
+  const id = requireCaller(
+    ctx,
+    tool,
+    (name) =>
+      new Error(app.translator.t("无法使用「{tool}」：该 agent 不属于任何会话", { tool: name })),
+  );
   const row = await app.sessions.row(id);
   if (row === undefined) {
     throw new Error(
@@ -151,72 +153,20 @@ class FindSessionContentTool extends ArgsTool {
     args: Record<string, unknown>,
     ctx: ToolCallContext,
   ): Promise<AgentNS.ToolResult> {
-    const query = stringArg(args, "query");
-    if (query === undefined || query.trim() === "") {
-      return 'find_session_content expects "query" to be a non-empty string';
-    }
-
-    const scopeArg = args.scope;
-    let scope: "workspace" | "lineage" = "workspace";
-    if (scopeArg !== undefined) {
-      if (scopeArg !== "workspace" && scopeArg !== "lineage") {
-        return `find_session_content expects "scope" to be "workspace" or "lineage"; got ${JSON.stringify(scopeArg)}`;
-      }
-      scope = scopeArg;
-    }
-
-    const limitArg = args.limit;
-    let limit = DEFAULT_FIND_LIMIT;
-    if (limitArg !== undefined) {
-      if (typeof limitArg !== "number" || !Number.isInteger(limitArg) || limitArg <= 0) {
-        return `find_session_content expects "limit" to be a positive integer; got ${JSON.stringify(limitArg)}`;
-      }
-      if (limitArg > MAX_FIND_LIMIT) {
-        return `find_session_content "limit" must be at most ${MAX_FIND_LIMIT} (got ${limitArg})`;
-      }
-      limit = limitArg;
-    }
-
-    const sessionIdArg = args.session_id;
-    if (sessionIdArg !== undefined && typeof sessionIdArg !== "string") {
-      return `find_session_content expects "session_id" to be a string; got ${JSON.stringify(sessionIdArg)}`;
-    }
+    const parsed = parseFindArgs(args);
+    if (typeof parsed === "string") return parsed;
 
     const caller = await callerRowOf(this.app, ctx, FIND_SESSION_CONTENT_TOOL);
-    const lineage = scope === "lineage" ? await lineageOf(this.app, caller) : undefined;
+    const within = await findWithin(this.app, caller, parsed.scope, parsed.sessionId);
+    if (typeof within === "string") return within;
 
-    let within: MessageSearchScope;
-    if (sessionIdArg !== undefined) {
-      const target = await this.app.sessions.row(sessionIdArg);
-      if (target === undefined) {
-        return rejected("session-missing", `There is no session with id ${sessionIdArg}.`);
-      }
-      if (scope === "lineage") {
-        if (lineage === undefined || !lineage.includes(target.id)) {
-          return rejected(
-            "out-of-scope",
-            `Session ${target.id} is not in this session's handoff lineage; scope "lineage" ` +
-              `covers only ${lineage?.join(", ") ?? ""}.`,
-          );
-        }
-      } else if (target.workspace_id !== caller.workspace_id) {
-        return rejected(
-          "out-of-scope",
-          `Session ${target.id} is not in this workspace; scope "workspace" covers only ` +
-            `workspace ${caller.workspace_id}.`,
-        );
-      }
-      within = { session_id: target.id };
-    } else if (scope === "lineage") {
-      within = { session_ids: lineage ?? [caller.id] };
-    } else {
-      within = { workspace_id: caller.workspace_id };
-    }
-
-    const found = await this.app.search.messages(query, { within, limit: limit + 1 });
-    const truncated = found.length > limit;
+    const found = await this.app.search.messages(parsed.query, {
+      within,
+      limit: parsed.limit + 1,
+    });
+    const truncated = found.length > parsed.limit;
     const hits = await Promise.all(
-      (truncated ? found.slice(0, limit) : found).map(async (hit) => {
+      (truncated ? found.slice(0, parsed.limit) : found).map(async (hit) => {
         const row = await this.app.sessions.row(hit.session_id);
         return {
           session_id: hit.session_id,
@@ -233,6 +183,86 @@ class FindSessionContentTool extends ArgsTool {
     const payload = JSON.stringify(truncated ? { hits, truncated } : { hits });
     return await guardedResult(this.app, FIND_SESSION_CONTENT_TOOL, ctx, payload);
   }
+}
+
+interface FindArgs {
+  readonly query: string;
+  readonly scope: "workspace" | "lineage";
+  readonly limit: number;
+  readonly sessionId: string | undefined;
+}
+
+function parseFindArgs(args: Record<string, unknown>): FindArgs | string {
+  const query = stringArg(args, "query");
+  if (query === undefined || query.trim() === "") {
+    return 'find_session_content expects "query" to be a non-empty string';
+  }
+
+  const scopeArg = args.scope;
+  let scope: "workspace" | "lineage" = "workspace";
+  if (scopeArg !== undefined) {
+    if (scopeArg !== "workspace" && scopeArg !== "lineage") {
+      return `find_session_content expects "scope" to be "workspace" or "lineage"; got ${JSON.stringify(scopeArg)}`;
+    }
+    scope = scopeArg;
+  }
+
+  const limitArg = args.limit;
+  let limit = DEFAULT_FIND_LIMIT;
+  if (limitArg !== undefined) {
+    if (typeof limitArg !== "number" || !Number.isInteger(limitArg) || limitArg <= 0) {
+      return `find_session_content expects "limit" to be a positive integer; got ${JSON.stringify(limitArg)}`;
+    }
+    if (limitArg > MAX_FIND_LIMIT) {
+      return `find_session_content "limit" must be at most ${MAX_FIND_LIMIT} (got ${limitArg})`;
+    }
+    limit = limitArg;
+  }
+
+  const sessionId = args.session_id;
+  if (sessionId !== undefined && typeof sessionId !== "string") {
+    return `find_session_content expects "session_id" to be a string; got ${JSON.stringify(sessionId)}`;
+  }
+
+  return { query, scope, limit, sessionId };
+}
+
+async function findWithin(
+  app: SessionSearchDeps,
+  caller: {
+    readonly id: string;
+    readonly workspace_id: string;
+    readonly handoff_from?: string | null;
+  },
+  scope: "workspace" | "lineage",
+  sessionId: string | undefined,
+): Promise<MessageSearchScope | string> {
+  const lineage = scope === "lineage" ? await lineageOf(app, caller) : undefined;
+
+  if (sessionId !== undefined) {
+    const target = await app.sessions.row(sessionId);
+    if (target === undefined) {
+      return rejected("session-missing", `There is no session with id ${sessionId}.`);
+    }
+    if (scope === "lineage") {
+      if (lineage === undefined || !lineage.includes(target.id)) {
+        return rejected(
+          "out-of-scope",
+          `Session ${target.id} is not in this session's handoff lineage; scope "lineage" ` +
+            `covers only ${lineage?.join(", ") ?? ""}.`,
+        );
+      }
+    } else if (target.workspace_id !== caller.workspace_id) {
+      return rejected(
+        "out-of-scope",
+        `Session ${target.id} is not in this workspace; scope "workspace" covers only ` +
+          `workspace ${caller.workspace_id}.`,
+      );
+    }
+    return { session_id: target.id };
+  }
+  if (scope === "lineage") return { session_ids: lineage ?? [caller.id] };
+  return { workspace_id: caller.workspace_id };
 }
 
 class ReadSessionContentTool extends ArgsTool {
@@ -312,15 +342,9 @@ class ReadSessionContentTool extends ArgsTool {
       before: before.value,
       after: after.value,
     });
-    if (window === undefined) {
-      return rejected(
-        "message-missing",
-        `Session ${target.id} has no message with id ${message_id}.`,
-      );
-    }
-    const at = window.findIndex((one) => one.id === message_id);
-    const center = window[at];
-    if (center === undefined) {
+    const at = window?.findIndex((one) => one.id === message_id) ?? -1;
+    const center = window?.[at];
+    if (window === undefined || center === undefined) {
       return rejected(
         "message-missing",
         `Session ${target.id} has no message with id ${message_id}.`,

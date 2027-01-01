@@ -2,6 +2,7 @@ import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.
 import type { Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { invalidParams } from "./failures.js";
+import { SessionScoped } from "./scoped.js";
 
 export type ReplayCursor = "start";
 
@@ -48,27 +49,21 @@ export function replayCompleteFrame(session_id: string): {
   return { sessionId: session_id, update: { sessionUpdate: "replay_complete" } };
 }
 
-export class HeldFrames {
-  private readonly held = new Map<string, unknown[]>();
-
+export class HeldFrames extends SessionScoped<unknown[]> {
   hold(session_id: string): void {
-    if (!this.held.has(session_id)) this.held.set(session_id, []);
+    if (this.get(session_id) === undefined) this.set(session_id, []);
   }
 
   take(session_id: string, frame: unknown): boolean {
-    const held = this.held.get(session_id);
+    const held = this.get(session_id);
     if (held === undefined) return false;
     held.push(frame);
     return true;
   }
 
   release(session_id: string): unknown[] {
-    const held = this.held.get(session_id) ?? [];
-    this.held.delete(session_id);
+    const held = this.get(session_id) ?? [];
+    this.forget(session_id);
     return held;
-  }
-
-  clear(): void {
-    this.held.clear();
   }
 }

@@ -41,6 +41,29 @@ export function numberArg(args: Record<string, unknown>, key: string): number | 
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
+export function json(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+export function nonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+export function nullableString(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return nonEmptyString(value);
+}
+
+export function requireCaller(
+  ctx: ToolCallContext,
+  tool: string,
+  missing: (tool: string) => Error,
+): string {
+  const caller = ctx.session_id;
+  if (caller === undefined || caller === "") throw missing(tool);
+  return caller;
+}
+
 function kindOf(value: unknown): string {
   if (value === null) return "null";
   if (Array.isArray(value)) return "an array";

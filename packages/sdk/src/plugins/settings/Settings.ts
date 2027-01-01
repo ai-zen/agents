@@ -1,335 +1,39 @@
 import { resolve } from "node:path";
 
-import type { AbortedStrategy } from "@ai-zen/agents-core";
-import { z } from "zod";
-
 import type { App } from "../../app/App.js";
-import { asArray, asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
+import { asArray, asRecord, textOf } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import type { RecordUndo } from "../../app/scope.js";
 import { HostError } from "../../app/errors.js";
 import { listImageModels, listModels } from "../models/catalog.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { projectSettingsFile, settingsFileAt } from "./file.js";
+import { Layer } from "./layer.js";
 import {
-  memberOf,
-  parseJsonc,
-  withMemberAdded,
-  withMemberKeyRenamed,
-  withMemberRemoved,
-  withValueIn,
-  type JsoncNode,
-} from "./jsonc.js";
-import { SETTINGS_LEGACY_KEYS } from "../../app/legacy.js";
+  SettingsReads,
+  type SettingEntry,
+  type SettingLayer,
+  type SettingRowWithLayer,
+  type SettingsRefs,
+  type SettingsWhere,
+  type SettingsFile,
+} from "./types.js";
+import { accepts, requirementOf, shown } from "./validate.js";
 
-export interface SettingsFile {
-  read(): Promise<string>;
-  write(text: string): Promise<void>;
-}
-
-export type SettingType = "boolean" | "number" | "string";
-
-export type SettingChoices = "agents" | "models" | "image_models";
-
-export interface SettingEntry<T = unknown> {
-  readonly key: string;
-  readonly title?: string;
-  readonly type: SettingType;
-
-  readonly values?: readonly string[];
-
-  readonly range?: { readonly min?: number; readonly max?: number };
-
-  readonly choices?: SettingChoices;
-  readonly default: T;
-
-  readonly label: string;
-}
-
-export type SettingLayer = "workspace" | "user" | "default";
-
-export const VIEW_MODES = ["detailed", "brief"] as const;
-
-export type ViewMode = (typeof VIEW_MODES)[number];
-
-export const settingRowSchema = z.object({
-  key: z.string(),
-  type: z.enum(["boolean", "number", "string"]),
-  values: z.array(z.string()).optional(),
-  range: z.object({ min: z.number().optional(), max: z.number().optional() }).optional(),
-  choices: z.enum(["agents", "models", "image_models"]).optional(),
-  default: z.unknown(),
-  title: z.string().optional(),
-  label: z.string(),
-  value: z.unknown(),
-  layer: z.enum(["workspace", "user", "default"]),
-});
-
-export type SettingRowWithLayer = z.infer<typeof settingRowSchema>;
-
-export abstract class SettingsReads {
-  abstract read<T>(key: string): T;
-
-  get language(): string {
-    return this.read<string>("language");
-  }
-
-  get auto_title(): boolean {
-    return this.read<boolean>("auto_title");
-  }
-
-  get max_tool_output(): number {
-    return this.read<number>("max_tool_output");
-  }
-
-  get default_agent(): string | null {
-    return idOf(this.read<string | null>("default_agent"));
-  }
-
-  get default_model(): string | null {
-    return idOf(this.read<string | null>("default_model"));
-  }
-
-  get default_migration_model(): string | null {
-    return idOf(this.read<string | null>("default_migration_model"));
-  }
-
-  get default_image_model(): string | null {
-    return idOf(this.read<string | null>("default_image_model"));
-  }
-
-  get naming_model(): string | null {
-    return idOf(this.read<string | null>("naming_model"));
-  }
-
-  get aborted_strategy(): AbortedStrategy {
-    return this.read<AbortedStrategy>("aborted_strategy");
-  }
-
-  get view_mode(): ViewMode {
-    return this.read<ViewMode>("view_mode");
-  }
-
-  get bell_on_idle(): boolean {
-    return this.read<boolean>("bell_on_idle");
-  }
-
-  get child_reclaim_minutes(): number {
-    return this.read<number>("child_reclaim_minutes");
-  }
-
-  get attend_silences_reply(): boolean {
-    return this.read<boolean>("attend_silences_reply");
-  }
-}
-
-class Layer {
-  readonly overrides = new Map<string, unknown>();
-
-  private text = "";
-
-  private tree: JsoncNode | undefined;
-
-  private trouble: string | undefined;
-
-  private unknownWarned: ReadonlySet<string> = new Set();
-
-  private unknown: readonly string[] = [];
-
-  private badWarned: ReadonlyMap<string, string> = new Map();
-
-  private troubleSaid = "";
-
-  constructor(
-    private readonly file: SettingsFile,
-    readonly where: string,
-    private readonly entries: ReadonlyMap<string, SettingEntry>,
-    private readonly log: Log,
-    private readonly t: Translator = passThrough,
-    readonly cwd?: string,
-  ) {}
-
-  get broken(): string | undefined {
-    return this.trouble;
-  }
-
-  async load(): Promise<void> {
-    let text: string;
-    try {
-      text = await this.file.read();
-    } catch (cause) {
-      this.markBroken(
-        this.t("无法读取「{file}」：{why}", { file: this.where, why: describe(cause) }),
-      );
-      return;
-    }
-    this.text = text;
-
-    if (text.trim() === "") {
-      this.tree = undefined;
-      this.trouble = undefined;
-      this.troubleSaid = "";
-      this.overrides.clear();
-      this.unknown = [];
-      return;
-    }
-
-    const parsed = parseJsonc(text);
-    if (!parsed.ok) {
-      const { source, params, line, column } = parsed.error;
-      this.markBroken(
-        this.t("无法读取「{file}」：{why}（第 {line} 行、第 {column} 列）", {
-          file: this.where,
-          why: this.t(source, params),
-          line,
-          column,
-        }),
-      );
-      return;
-    }
-    if (parsed.root.kind !== "object") {
-      this.markBroken(
-        this.t("无法读取「{file}」：该文档是 {kind}，不是 JSON 对象", {
-          file: this.where,
-          kind: parsed.root.kind,
-        }),
-      );
-      return;
-    }
-
-    const tree = await this.migrateLegacyKeys(parsed.root);
-    this.tree = tree;
-    this.trouble = undefined;
-    this.troubleSaid = "";
-    this.apply(tree);
-  }
-
-  private async migrateLegacyKeys(root: JsoncNode): Promise<JsoncNode> {
-    let text = this.text;
-    let tree = root;
-    let changed = false;
-
-    for (const [legacy, current] of Object.entries(SETTINGS_LEGACY_KEYS)) {
-      const oldMember = memberOf(tree, legacy);
-      if (oldMember === undefined) continue;
-      const next = memberOf(tree, current);
-      text =
-        next === undefined
-          ? withMemberKeyRenamed(text, oldMember, current)
-          : withMemberRemoved(text, oldMember);
-      changed = true;
-      const reparsed = parseJsonc(text);
-      if (!reparsed.ok) return root;
-      tree = reparsed.root;
-    }
-
-    if (!changed) return root;
-    this.text = text;
-    try {
-      await this.file.write(text);
-    } catch (cause) {
-      this.log.warn(
-        this.t("无法写回迁移后的设置文件「{file}」：{why}", {
-          file: this.where,
-          why: describe(cause),
-        }),
-      );
-    }
-    return tree;
-  }
-
-  async store(key: string, value: unknown): Promise<void> {
-    if (this.trouble !== undefined) {
-      throw new HostError(
-        "config-unreadable",
-        this.t("未写入任何内容：{why}", { why: this.trouble }),
-      );
-    }
-
-    const member = this.tree === undefined ? undefined : memberOf(this.tree, key);
-    let next: string;
-    if (value === undefined) {
-      if (member === undefined) return;
-      next = withMemberRemoved(this.text, member);
-    } else if (member !== undefined) {
-      next = withValueIn(this.text, member, value);
-    } else if (this.tree === undefined) {
-      next = `{\n  ${JSON.stringify(key)}: ${JSON.stringify(value)}\n}\n`;
-    } else {
-      next = withMemberAdded(this.text, this.tree, key, value);
-    }
-
-    if (next === this.text) return;
-    await this.file.write(next);
-    await this.load();
-  }
-
-  reapply(): void {
-    if (this.tree !== undefined) this.apply(this.tree);
-  }
-
-  reportUnknowns(): void {
-    this.unknownWarned = reportUnknownKeys(
-      this.unknown,
-      this.unknownWarned,
-      (key) => key,
-      (key) =>
-        this.log.warn(
-          this.t("无法读取「{file}」的 {key}：是未知字段，已忽略", { file: this.where, key }),
-        ),
-    );
-  }
-
-  private markBroken(why: string): void {
-    this.tree = undefined;
-    this.trouble = why;
-    this.overrides.clear();
-    this.unknown = [];
-
-    if (this.troubleSaid !== why) {
-      this.troubleSaid = why;
-      this.log.error(why);
-    }
-  }
-
-  private apply(root: JsoncNode): void {
-    this.overrides.clear();
-    const unknown: string[] = [];
-
-    for (const member of root.members) {
-      const entry = this.entries.get(member.key);
-      if (entry === undefined) {
-        unknown.push(member.key);
-        continue;
-      }
-      const value = member.value.value;
-      if (accepts(entry, value)) {
-        this.overrides.set(member.key, value);
-        continue;
-      }
-      this.reportBad(entry, member.value);
-    }
-
-    this.unknown = unknown;
-  }
-
-  private reportBad(entry: SettingEntry, value: JsoncNode): void {
-    const raw = this.text.slice(value.start, value.end);
-    if (this.badWarned.get(entry.key) === raw) return;
-    this.badWarned = new Map(this.badWarned).set(entry.key, raw);
-    this.log.warn(
-      this.t(
-        "无法使用「{file}」中的 {key}：该设置项{requirement}，改为使用其默认值（写入的是 {raw}）",
-        {
-          file: this.where,
-          key: entry.key,
-          requirement: requirementOf(entry, this.t),
-          raw,
-        },
-      ),
-    );
-  }
-}
+export {
+  settingRowSchema,
+  SettingsReads,
+  VIEW_MODES,
+  type SettingChoices,
+  type SettingEntry,
+  type SettingLayer,
+  type SettingRowWithLayer,
+  type SettingsFile,
+  type SettingsRefs,
+  type SettingsWhere,
+  type SettingType,
+  type ViewMode,
+} from "./types.js";
 
 interface SettingWrite {
   readonly key: string;
@@ -338,13 +42,6 @@ interface SettingWrite {
   readonly layer?: "user" | "workspace";
 
   readonly workspace_id?: string;
-}
-
-export type SettingsRefs = Pick<App, "agents" | "models">;
-
-export interface SettingsWhere {
-  readonly workspace_id?: string;
-  readonly cwd?: string;
 }
 
 export class Settings extends SettingsReads {
@@ -667,48 +364,6 @@ export class SettingsScope extends SettingsReads {
     this.settings.check(key, undefined);
     await this.layer.store(key, undefined);
   }
-}
-
-function accepts(entry: SettingEntry, value: unknown): boolean {
-  if (entry.type === "boolean") return typeof value === "boolean";
-  if (entry.type === "number") return withinRange(entry, value);
-  if (typeof value !== "string") return false;
-  return entry.values === undefined || entry.values.includes(value);
-}
-
-function withinRange(entry: SettingEntry, value: unknown): boolean {
-  if (typeof value !== "number" || !Number.isFinite(value)) return false;
-  const { min, max } = entry.range ?? {};
-  if (min !== undefined && value < min) return false;
-  if (max !== undefined && value > max) return false;
-  return true;
-}
-
-function requirementOf(entry: SettingEntry, t: Translator): string {
-  if (entry.type === "boolean") return t("只能为 true 或 false");
-  if (entry.type === "number") return `${t("必须是一个数字")}${rangeOf(entry, t)}`;
-  if (entry.values !== undefined) {
-    return t("只能为 {values} 之一", { values: entry.values.join(t("、")) });
-  }
-  return t("必须是一个字符串");
-}
-
-function rangeOf(entry: SettingEntry, t: Translator): string {
-  const { min, max } = entry.range ?? {};
-  if (min !== undefined && max !== undefined) {
-    return t("，取值范围为 {min} 到 {max}", { min, max });
-  }
-  if (min !== undefined) return t("，不得小于 {min}", { min });
-  if (max !== undefined) return t("，不得大于 {max}", { max });
-  return "";
-}
-
-function shown(value: unknown): string {
-  return JSON.stringify(value) ?? String(value);
-}
-
-function idOf(value: string | null): string | null {
-  return value === null || value === "" ? null : value;
 }
 
 function hasId(value: unknown, id: string): boolean {

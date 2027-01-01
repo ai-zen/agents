@@ -196,16 +196,7 @@ export class Schedules {
     const finished = current.rule.kind === "at";
 
     if ((late && !recovered) || current.missed === "skip") {
-      const skipped: ScheduleRow = {
-        ...current,
-        next_run_at: next,
-        enabled: next === null || finished ? false : current.enabled,
-        last_run_at: now,
-        last_status: "skipped",
-        last_error: this.app.translator.t("错过预定时刻，已跳过"),
-        updated_at: now,
-      };
-      await this.app.store.schedules.put(skipped);
+      await this.app.store.schedules.put(this.skippedRow(current, now, next, finished));
       this.changed(current.id, "fired");
       return;
     }
@@ -219,14 +210,7 @@ export class Schedules {
       );
     }
 
-    const claimed: ScheduleRow = {
-      ...current,
-      next_run_at: next,
-      enabled: next === null || finished ? false : current.enabled,
-      last_run_at: now,
-      updated_at: now,
-    };
-    await this.app.store.schedules.put(claimed);
+    await this.app.store.schedules.put(this.claimedRow(current, now, next, finished));
 
     let status: ScheduleRow["last_status"] = "ok";
     let error: string | null = null;
@@ -245,7 +229,49 @@ export class Schedules {
       );
     }
 
-    const latest = await this.app.store.schedules.get(current.id);
+    await this.recordOutcome(current.id, status, error, disable);
+    this.changed(current.id, "fired");
+  }
+
+  private skippedRow(
+    current: ScheduleRow,
+    now: number,
+    next: number | null,
+    finished: boolean,
+  ): ScheduleRow {
+    return {
+      ...current,
+      next_run_at: next,
+      enabled: next === null || finished ? false : current.enabled,
+      last_run_at: now,
+      last_status: "skipped",
+      last_error: this.app.translator.t("错过预定时刻，已跳过"),
+      updated_at: now,
+    };
+  }
+
+  private claimedRow(
+    current: ScheduleRow,
+    now: number,
+    next: number | null,
+    finished: boolean,
+  ): ScheduleRow {
+    return {
+      ...current,
+      next_run_at: next,
+      enabled: next === null || finished ? false : current.enabled,
+      last_run_at: now,
+      updated_at: now,
+    };
+  }
+
+  private async recordOutcome(
+    id: string,
+    status: ScheduleRow["last_status"],
+    error: string | null,
+    disable: boolean,
+  ): Promise<void> {
+    const latest = await this.app.store.schedules.get(id);
     if (latest === undefined) return;
     const result: ScheduleRow = {
       ...latest,
@@ -256,7 +282,6 @@ export class Schedules {
       updated_at: this.app.clock.now(),
     };
     await this.app.store.schedules.put(result);
-    this.changed(current.id, "fired");
   }
 
   private async deliver(row: ScheduleRow, scheduled: number): Promise<void> {

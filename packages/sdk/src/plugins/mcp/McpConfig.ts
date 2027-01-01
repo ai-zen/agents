@@ -1,10 +1,15 @@
-import { readFile } from "node:fs/promises";
-
 import type { App } from "../../app/App.js";
 import { writeFileAtomic } from "../../app/atomic.js";
 import { asRecord, describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { mcpEntries, mcpFilePath, mcpFiles, mcp_servers, scanMcpFiles } from "./discover.js";
+import {
+  mcpEntries,
+  mcpFilePath,
+  mcpFiles,
+  mcp_servers,
+  readMcpDocument,
+  scanMcpFiles,
+} from "./discover.js";
 import {
   MCP_WRITABLE_LAYERS,
   type McpConnectable,
@@ -112,36 +117,36 @@ export class McpConfig {
       };
     }
 
-    let text: string;
-    try {
-      text = await readFile(path, "utf-8");
-    } catch (cause) {
-      if ((cause as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
-        const file: Record<string, unknown> = {};
-        const servers: Record<string, unknown> = {};
-        file.mcp_servers = servers;
-        return { ok: true, path, file, servers };
-      }
+    const read = await readMcpDocument(path);
+    if (read.kind === "missing") {
+      const file: Record<string, unknown> = {};
+      const servers: Record<string, unknown> = {};
+      file.mcp_servers = servers;
+      return { ok: true, path, file, servers };
+    }
+    if (read.kind === "read-error") {
       return {
         ok: false,
         reason: "unreadable",
         path,
-        message: this.t("无法读取 MCP 配置「{path}」：{why}", { path, why: describe(cause) }),
+        message: this.t("无法读取 MCP 配置「{path}」：{why}", {
+          path,
+          why: describe(read.cause),
+        }),
       };
     }
-
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch (cause) {
+    if (read.kind === "parse-error") {
       return {
         ok: false,
         reason: "unreadable",
         path,
-        message: this.t("无法解析 MCP 配置「{path}」：{why}", { path, why: describe(cause) }),
+        message: this.t("无法解析 MCP 配置「{path}」：{why}", {
+          path,
+          why: describe(read.cause),
+        }),
       };
     }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    if (read.kind === "not-object") {
       return {
         ok: false,
         reason: "unreadable",
@@ -150,7 +155,7 @@ export class McpConfig {
       };
     }
 
-    const file = parsed as Record<string, unknown>;
+    const file = read.document;
     const declared = file.mcp_servers;
 
     if (

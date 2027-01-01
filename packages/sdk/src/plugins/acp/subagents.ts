@@ -1,6 +1,7 @@
 import type { SessionView } from "../session/records.js";
 import { acpStateOf } from "./dialect.js";
 import type { AcpForegroundState } from "./terminals.js";
+import { SessionScoped } from "./scoped.js";
 
 export interface AcpSubagentUpdate {
   readonly sessionUpdate: "subagent_update";
@@ -32,32 +33,29 @@ function stateOf(view: SessionView): AcpSubagentState {
   return { state: acpStateOf(view.state) };
 }
 
-export class SubagentStates {
-  private readonly sent = new Map<string, { readonly parent: string; readonly line: string }>();
-
+export class SubagentStates extends SessionScoped<{
+  readonly parent: string;
+  readonly line: string;
+}> {
   advance(parentId: string, update: AcpSubagentUpdate): boolean {
     const line = JSON.stringify(update);
-    const last = this.sent.get(update.sessionId);
+    const last = this.get(update.sessionId);
     if (last !== undefined && last.parent === parentId && last.line === line) return false;
-    this.sent.set(update.sessionId, { parent: parentId, line });
+    this.set(update.sessionId, { parent: parentId, line });
     return true;
   }
 
   parentOf(childId: string): string | undefined {
-    return this.sent.get(childId)?.parent;
+    return this.get(childId)?.parent;
   }
 
   forgetChild(childId: string): void {
-    this.sent.delete(childId);
+    this.forget(childId);
   }
 
   forgetParent(parentId: string): void {
-    for (const [childId, one] of [...this.sent]) {
-      if (one.parent === parentId) this.sent.delete(childId);
+    for (const [childId, one] of [...this.entries()]) {
+      if (one.parent === parentId) this.forget(childId);
     }
-  }
-
-  clear(): void {
-    this.sent.clear();
   }
 }

@@ -17,6 +17,7 @@ import {
   type AcpTerminalChange,
 } from "./terminals.js";
 import { acpToolCallUpdatesOf, type AcpToolCallUpdate } from "./tools.js";
+import { recordOf } from "./record.js";
 
 export type AcpContentBlock =
   | { type: "text"; text: string }
@@ -36,25 +37,23 @@ export async function acpMessageUpdateOf(
   update: unknown,
   bytesOf: AssetBytesOf,
 ): Promise<AcpMessageUpdate | undefined> {
-  if (typeof update !== "object" || update === null) return undefined;
-  const record = update as Record<string, unknown>;
+  const record = recordOf(update);
+  if (record === undefined) return undefined;
   const kind = record["sessionUpdate"];
   if (kind !== "user_message" && kind !== "agent_message") return undefined;
-  const message = record["message"];
-  if (typeof message !== "object" || message === null) return undefined;
-  const messageRecord = message as Record<string, unknown>;
+  const messageRecord = recordOf(record["message"]);
+  if (messageRecord === undefined) return undefined;
   const role = messageRecord["role"];
   if (role === "tool" || role === "function") return undefined;
   const id = messageRecord["id"];
   if (typeof id !== "string" || id === "") return undefined;
-  const source = messageRecord["source"];
+  const source = recordOf(messageRecord["source"]);
   const pushed =
     kind === "user_message" &&
-    typeof source === "object" &&
-    source !== null &&
-    typeof (source as { kind?: unknown }).kind === "string" &&
-    (source as { kind: string }).kind !== "user";
-  const content = await acpContentOf(message as AgentNS.Message, bytesOf);
+    source !== undefined &&
+    typeof source["kind"] === "string" &&
+    source["kind"] !== "user";
+  const content = await acpContentOf(messageRecord as unknown as AgentNS.Message, bytesOf);
   if (content.length === 0) return undefined;
   return {
     sessionUpdate: pushed ? "agent_message" : kind,
@@ -70,8 +69,8 @@ export interface AcpMessageChunkUpdate {
 }
 
 function acpChunkUpdateOf(update: unknown): AcpMessageChunkUpdate | undefined {
-  if (typeof update !== "object" || update === null) return undefined;
-  const record = update as Record<string, unknown>;
+  const record = recordOf(update);
+  if (record === undefined) return undefined;
   const kind = record["sessionUpdate"];
   if (kind !== "agent_message_chunk" && kind !== "agent_thought_chunk") return undefined;
   const messageId = record["message_id"];
@@ -90,30 +89,27 @@ function acpChunkUpdateOf(update: unknown): AcpMessageChunkUpdate | undefined {
   return { sessionUpdate: kind, messageId, content: { type: "text", text } };
 }
 
-export type AcpStateName = AcpForegroundState;
-
-const ACP_STATE_OF: Readonly<Record<AgentNS.AgentState, AcpStateName>> = {
+const ACP_STATE_OF: Readonly<Record<AgentNS.AgentState, AcpForegroundState>> = {
   working: "running",
   pending: "running",
   idle: "idle",
 };
 
-export function acpStateOf(state: AgentNS.AgentState): AcpStateName {
+export function acpStateOf(state: AgentNS.AgentState): AcpForegroundState {
   return ACP_STATE_OF[state];
 }
 
 export interface AcpStateUpdate {
   readonly sessionUpdate: "state_update";
-  readonly state: AcpStateName;
+  readonly state: AcpForegroundState;
   readonly stopReason?: string;
   readonly background?: readonly AcpBackgroundTerminal[];
   readonly error?: RpcErrorObject;
 }
 
 export function acpStateUpdateOf(update: unknown): AcpStateUpdate | undefined {
-  if (typeof update !== "object" || update === null) return undefined;
-  const record = update as Record<string, unknown>;
-  if (record["sessionUpdate"] !== "state_update") return undefined;
+  const record = recordOf(update);
+  if (record === undefined || record["sessionUpdate"] !== "state_update") return undefined;
   const state = record["state"];
   if (state !== "working" && state !== "pending" && state !== "idle" && state !== "unknown") {
     return undefined;
@@ -233,8 +229,8 @@ export async function acpFrameUpdatesOf(
   log: Log,
   context?: AcpFrameContext,
 ): Promise<AcpUpdate[] | undefined> {
-  if (typeof update !== "object" || update === null) return undefined;
-  const record = update as Record<string, unknown>;
+  const record = recordOf(update);
+  if (record === undefined) return undefined;
   const kind = record["sessionUpdate"];
 
   if (kind === "agent_message_chunk" || kind === "agent_thought_chunk") {

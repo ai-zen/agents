@@ -1,7 +1,8 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { z } from "zod";
 
-import { sessionViewSchema } from "../../session/records.js";
+import type { App } from "../../../app/App.js";
+import { sessionViewSchema, type SessionView } from "../../session/records.js";
 import {
   inboxEntrySchema,
   messageContentSchema,
@@ -11,10 +12,16 @@ import { sessionWatchFrameSchema } from "../../session/watch.js";
 import { borrowedSchema } from "../schema.js";
 import { hostProcedure, hostStream, type HostRoutes } from "../t.js";
 
+const sessionId = z.string();
+const requiredSessionId = z.string().min(1);
+
+const sessionIdInput = z.object({ session_id: sessionId });
+const requiredSessionIdInput = z.object({ session_id: requiredSessionId });
+
 const sessionResult = z.object({ session: sessionViewSchema });
 
 const sessionContextSchema = z.object({
-  session_id: z.string(),
+  session_id: sessionId,
   workspace_id: z.string(),
   cwd: z.string(),
   agent_id: z.string(),
@@ -25,6 +32,15 @@ const sessionContextSchema = z.object({
   skills: z.array(z.string()),
   mcps: z.array(z.string()),
 });
+
+async function afterAction(
+  ctx: { readonly app: App },
+  session_id: string,
+  action: (sessions: App["sessions"]) => Promise<unknown>,
+): Promise<{ session: SessionView }> {
+  await action(ctx.app.sessions);
+  return { session: await ctx.app.sessions.viewOf(session_id) };
+}
 
 export const sessionRoutes = {
   "session.create": hostProcedure
@@ -43,39 +59,42 @@ export const sessionRoutes = {
       return { session: await ctx.app.sessions.viewOf(row.id) };
     }),
   "session.rename": hostProcedure
-    .input(z.object({ session_id: z.string(), name: z.string() }))
+    .input(z.object({ session_id: sessionId, name: z.string() }))
     .output(sessionResult)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.sessions.rename(input.session_id, input.name);
-      return { session: await ctx.app.sessions.viewOf(input.session_id) };
-    }),
+    .mutation(({ input, ctx }) =>
+      afterAction(ctx, input.session_id, (sessions) =>
+        sessions.rename(input.session_id, input.name),
+      ),
+    ),
   "session.pin": hostProcedure
-    .input(z.object({ session_id: z.string(), pinned: z.boolean().optional() }))
+    .input(z.object({ session_id: sessionId, pinned: z.boolean().optional() }))
     .output(sessionResult)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.sessions.setPinned(input.session_id, input.pinned);
-      return { session: await ctx.app.sessions.viewOf(input.session_id) };
-    }),
+    .mutation(({ input, ctx }) =>
+      afterAction(ctx, input.session_id, (sessions) =>
+        sessions.setPinned(input.session_id, input.pinned),
+      ),
+    ),
   "session.setModel": hostProcedure
     .input(
       z.object({
-        session_id: z.string(),
+        session_id: sessionId,
         model_id: z.string().optional(),
 
         reasoning_level: z.string().nullable().optional(),
       }),
     )
     .output(sessionResult)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.sessions.setModel(input.session_id, {
-        model_id: input.model_id,
+    .mutation(({ input, ctx }) =>
+      afterAction(ctx, input.session_id, (sessions) =>
+        sessions.setModel(input.session_id, {
+          model_id: input.model_id,
 
-        reasoning_level: input.reasoning_level,
-      });
-      return { session: await ctx.app.sessions.viewOf(input.session_id) };
-    }),
+          reasoning_level: input.reasoning_level,
+        }),
+      ),
+    ),
   "session.retitle": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(
       z.object({
         session: sessionViewSchema,
@@ -88,7 +107,7 @@ export const sessionRoutes = {
       return outcome.name === null ? { session, why: outcome.why } : { session };
     }),
   "session.rewind": hostProcedure
-    .input(z.object({ session_id: z.string(), message_id: z.string() }))
+    .input(z.object({ session_id: sessionId, message_id: z.string() }))
     .output(
       z.object({
         content: messageContentSchema,
@@ -97,7 +116,7 @@ export const sessionRoutes = {
     )
     .mutation(({ input, ctx }) => ctx.app.sessions.rewind(input.session_id, input.message_id)),
   "session.cost": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(
       z.object({
         message_count: z.number(),
@@ -106,7 +125,7 @@ export const sessionRoutes = {
     )
     .query(({ input, ctx }) => ctx.app.sessions.cost(input.session_id)),
   "session.delete": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(
       z.object({
         message_count: z.number(),
@@ -117,19 +136,17 @@ export const sessionRoutes = {
     )
     .mutation(({ input, ctx }) => ctx.app.sessions.delete(input.session_id)),
   "session.wake": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(sessionResult)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.sessions.wake(input.session_id);
-      return { session: await ctx.app.sessions.viewOf(input.session_id) };
-    }),
+    .mutation(({ input, ctx }) =>
+      afterAction(ctx, input.session_id, (sessions) => sessions.wake(input.session_id)),
+    ),
   "session.resume": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(sessionResult)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.sessions.resume(input.session_id);
-      return { session: await ctx.app.sessions.viewOf(input.session_id) };
-    }),
+    .mutation(({ input, ctx }) =>
+      afterAction(ctx, input.session_id, (sessions) => sessions.resume(input.session_id)),
+    ),
   "session.list": hostProcedure
     .input(z.object({ workspace_id: z.string().optional() }))
     .output(z.object({ sessions: z.array(sessionViewSchema) }))
@@ -139,7 +156,7 @@ export const sessionRoutes = {
   "session.push": hostProcedure
     .input(
       z.object({
-        session_id: z.string(),
+        session_id: sessionId,
 
         content: messageContentSchema,
 
@@ -160,7 +177,7 @@ export const sessionRoutes = {
       }),
     ),
   "session.inbox": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(
       z.object({
         entries: z.array(inboxEntrySchema),
@@ -170,20 +187,19 @@ export const sessionRoutes = {
       entries: await ctx.app.sessions.inboxOf(input.session_id),
     })),
   "session.clearInbox": hostProcedure
-    .input(z.object({ session_id: z.string().min(1) }))
+    .input(requiredSessionIdInput)
     .output(z.object({ cleared: z.number() }))
     .mutation(async ({ input, ctx }) => ({
       cleared: await ctx.app.sessions.clearInbox(input.session_id),
     })),
   "session.cancel": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(sessionResult)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.sessions.cancel(input.session_id);
-      return { session: await ctx.app.sessions.viewOf(input.session_id) };
-    }),
+    .mutation(({ input, ctx }) =>
+      afterAction(ctx, input.session_id, (sessions) => sessions.cancel(input.session_id)),
+    ),
   "session.continue": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(sessionResult)
     .mutation(async ({ input, ctx }) => ({
       session: await ctx.app.sessions.continueRun(input.session_id),
@@ -191,7 +207,7 @@ export const sessionRoutes = {
   "session.gates": hostProcedure
     .input(
       z.object({
-        session_id: z.string(),
+        session_id: sessionId,
 
         input_paused: z.boolean().optional(),
         output_paused: z.boolean().optional(),
@@ -205,36 +221,35 @@ export const sessionRoutes = {
       }),
     })),
   "session.close": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(sessionResult)
-    .mutation(async ({ input, ctx }) => {
-      await ctx.app.sessions.close(input.session_id);
-      return { session: await ctx.app.sessions.viewOf(input.session_id) };
-    }),
+    .mutation(({ input, ctx }) =>
+      afterAction(ctx, input.session_id, (sessions) => sessions.close(input.session_id)),
+    ),
   "session.gc": hostProcedure
     .input(z.void())
     .output(z.object({ reclaimed: z.number() }))
     .mutation(async ({ ctx }) => ({ reclaimed: (await ctx.app.sessions.gc()).length })),
   "session.attend": hostProcedure
-    .input(z.object({ session_id: z.string(), attended: z.boolean() }))
+    .input(z.object({ session_id: sessionId, attended: z.boolean() }))
     .output(sessionResult)
     .mutation(async ({ input, ctx }) => ({
       session: await ctx.app.sessions.setAttended(input.session_id, input.attended, ctx.signal),
     })),
   "session.history": hostProcedure
-    .input(z.object({ session_id: z.string(), after: z.string().min(1).optional() }))
+    .input(z.object({ session_id: sessionId, after: z.string().min(1).optional() }))
     .output(z.object({ messages: z.array(borrowedSchema<AgentNS.Message>()) }))
     .query(async ({ input, ctx }) => ({
       messages: await ctx.app.sessions.historyOf(input.session_id, input.after),
     })),
   "session.context": hostProcedure
-    .input(z.object({ session_id: z.string().min(1) }))
+    .input(requiredSessionIdInput)
     .output(z.object({ context: sessionContextSchema }))
     .query(async ({ input, ctx }) => ({
       context: await ctx.app.sessions.contextOf(input.session_id),
     })),
   "session.open": hostProcedure
-    .input(z.object({ session_id: z.string() }))
+    .input(sessionIdInput)
     .output(
       z.object({
         session: sessionViewSchema,
@@ -244,7 +259,7 @@ export const sessionRoutes = {
     )
     .query(({ input, ctx }) => ctx.app.sessions.open(input.session_id)),
   "session.update": hostStream(sessionUpdateFrameSchema)
-    .input(z.object({ session_id: z.string().min(1) }))
+    .input(requiredSessionIdInput)
     .subscription(({ input, ctx }) => ctx.app.sessions.updatesOf(input.session_id)),
   "session.watch": hostStream(sessionWatchFrameSchema)
     .input(z.void())

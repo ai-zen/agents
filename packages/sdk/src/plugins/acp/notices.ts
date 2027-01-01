@@ -2,6 +2,8 @@ import type { Log } from "../../app/ports.js";
 import type { Translator } from "../../app/translator/index.js";
 
 import type { AcpUpdate } from "./dialect.js";
+import { recordOf } from "./record.js";
+import { SessionScoped } from "./scoped.js";
 
 export interface AcpNoticeUpdate {
   readonly sessionUpdate: "notice";
@@ -24,8 +26,8 @@ export interface SessionInfo {
 }
 
 export function acpStandardUpdatesOf(update: unknown, t: Translator, log: Log): AcpUpdate[] {
-  if (typeof update !== "object" || update === null) return [];
-  const record = update as Record<string, unknown>;
+  const record = recordOf(update);
+  if (record === undefined) return [];
   const kind = record["sessionUpdate"];
   if (kind === "_notice") return noticeUpdatesOf(record, t, log);
   if (kind === "_session") return sessionUpdatesOf(record);
@@ -33,9 +35,8 @@ export function acpStandardUpdatesOf(update: unknown, t: Translator, log: Log): 
 }
 
 function noticeUpdatesOf(record: Record<string, unknown>, t: Translator, log: Log): AcpUpdate[] {
-  const row = record["notice"];
-  if (typeof row !== "object" || row === null) return [];
-  const notice = row as Record<string, unknown>;
+  const notice = recordOf(record["notice"]);
+  if (notice === undefined) return [];
   const severity = severityOf(notice["level"]);
   const message = notice["message"];
   const code = notice["code"];
@@ -69,9 +70,9 @@ function severityOf(level: unknown): string | undefined {
 }
 
 function sessionUpdatesOf(record: Record<string, unknown>): AcpUpdate[] {
-  const session = record["session"];
-  if (typeof session !== "object" || session === null) return [];
-  const info = sessionInfoOf(session as Record<string, unknown>);
+  const session = recordOf(record["session"]);
+  if (session === undefined) return [];
+  const info = sessionInfoOf(session);
   if (info.title === undefined && info.updatedAt === undefined) return [];
   return [{ sessionUpdate: "session_info_update", ...info }];
 }
@@ -86,23 +87,13 @@ function sessionInfoOf(row: Record<string, unknown>): SessionInfo {
   };
 }
 
-export class SessionInfos {
-  private readonly sent = new Map<string, SessionInfo>();
-
+export class SessionInfos extends SessionScoped<SessionInfo> {
   advance(session_id: string, info: SessionInfo): boolean {
-    const last = this.sent.get(session_id);
+    const last = this.get(session_id);
     if (last !== undefined && last.title === info.title && last.updatedAt === info.updatedAt) {
       return false;
     }
-    this.sent.set(session_id, { ...info });
+    this.set(session_id, { ...info });
     return true;
-  }
-
-  forget(session_id: string): void {
-    this.sent.delete(session_id);
-  }
-
-  clear(): void {
-    this.sent.clear();
   }
 }

@@ -1,4 +1,6 @@
 import type { ConfigModelRow } from "./configOptions.js";
+import { recordOf } from "./record.js";
+import { SessionScoped } from "./scoped.js";
 
 export interface AcpUsageUpdate {
   readonly sessionUpdate: "usage_update";
@@ -26,11 +28,7 @@ export function turnEndedIn(frame: unknown): boolean {
 }
 
 function updateIn(frame: unknown): Record<string, unknown> | undefined {
-  if (typeof frame !== "object" || frame === null) return undefined;
-  const update = (frame as { update?: unknown }).update;
-  return typeof update === "object" && update !== null
-    ? (update as Record<string, unknown>)
-    : undefined;
+  return recordOf(recordOf(frame)?.["update"]);
 }
 
 export function contextWindowOf(
@@ -42,19 +40,17 @@ export function contextWindowOf(
   return typeof window === "number" && Number.isFinite(window) && window > 0 ? window : undefined;
 }
 
-export class UsageStates {
-  private readonly live = new Map<string, { used?: number; sent?: string }>();
-
+export class UsageStates extends SessionScoped<{ used?: number; sent?: string }> {
   note(session_id: string, frame: unknown): void {
     const used = promptTokensIn(frame);
     if (used === undefined) return;
-    const one = this.live.get(session_id) ?? {};
+    const one = this.get(session_id) ?? {};
     one.used = used;
-    this.live.set(session_id, one);
+    this.set(session_id, one);
   }
 
   take(session_id: string, size: number | undefined): AcpUsageUpdate | undefined {
-    const one = this.live.get(session_id);
+    const one = this.get(session_id);
     if (one?.used === undefined) return undefined;
     const line = `${one.used}\u0000${size === undefined ? "" : String(size)}`;
     if (one.sent === line) return undefined;
@@ -64,13 +60,5 @@ export class UsageStates {
       used: one.used,
       ...(size === undefined ? {} : { size }),
     };
-  }
-
-  forget(session_id: string): void {
-    this.live.delete(session_id);
-  }
-
-  clear(): void {
-    this.live.clear();
   }
 }

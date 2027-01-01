@@ -4,6 +4,8 @@ import { passThrough, type Translator } from "../../app/translator/index.js";
 import type { SessionConfigOption } from "@agentclientprotocol/sdk/experimental/v2";
 
 import { invalidParams } from "./failures.js";
+import { recordOf } from "./record.js";
+import { SessionScoped } from "./scoped.js";
 
 export const MODEL_CONFIG_ID = "model";
 export const THINKING_CONFIG_ID = "thinking";
@@ -25,22 +27,21 @@ export interface ConfigModelRow {
 }
 
 export function configFactsOf(row: unknown): SessionConfigFacts {
-  const record = typeof row === "object" && row !== null ? (row as Record<string, unknown>) : {};
+  const record = recordOf(row) ?? {};
   const model_id = record["model_id"];
   const reasoning_level = record["reasoning_level"];
   return {
     model_id: typeof model_id === "string" && model_id !== "" ? model_id : null,
-    reasoning_level: typeof reasoning_level === "string" && reasoning_level !== "" ? reasoning_level : null,
+    reasoning_level:
+      typeof reasoning_level === "string" && reasoning_level !== "" ? reasoning_level : null,
   };
 }
 
 export function sessionConfigFactsOf(update: unknown): SessionConfigFacts | undefined {
-  if (typeof update !== "object" || update === null) return undefined;
-  const record = update as Record<string, unknown>;
-  if (record["sessionUpdate"] !== "_session") return undefined;
-  const row = record["session"];
-  if (typeof row !== "object" || row === null) return undefined;
-  return configFactsOf(row);
+  const record = recordOf(update);
+  if (record === undefined || record["sessionUpdate"] !== "_session") return undefined;
+  const row = recordOf(record["session"]);
+  return row === undefined ? undefined : configFactsOf(row);
 }
 
 export function configOptionsOf(
@@ -120,7 +121,8 @@ function levelsOf(model_id: string | null, models: readonly ConfigModelRow[]): r
   return REASONING_LEVELS.filter((known) => declared.includes(known));
 }
 
-export type ConfigChoice = { readonly model_id: string } | { readonly reasoning_level: string | null };
+export type ConfigChoice =
+  { readonly model_id: string } | { readonly reasoning_level: string | null };
 
 export function configChoiceOf(
   request: {
@@ -156,14 +158,12 @@ export function configChoiceOf(
   return { reasoning_level: id === DEFAULT_THINKING_VALUE ? null : id };
 }
 
-export class ConfigOptionStates {
-  private readonly sent = new Map<
-    string,
-    { readonly facts: SessionConfigFacts; readonly table: string }
-  >();
-
+export class ConfigOptionStates extends SessionScoped<{
+  readonly facts: SessionConfigFacts;
+  readonly table: string;
+}> {
   unchanged(session_id: string, facts: SessionConfigFacts): boolean {
-    const last = this.sent.get(session_id);
+    const last = this.get(session_id);
     return last !== undefined && factsKeyOf(last.facts) === factsKeyOf(facts);
   }
 
@@ -173,21 +173,13 @@ export class ConfigOptionStates {
     options: readonly SessionConfigOption[],
   ): boolean {
     const table = JSON.stringify(options);
-    const last = this.sent.get(session_id);
-    this.sent.set(session_id, { facts, table });
+    const last = this.get(session_id);
+    this.set(session_id, { facts, table });
     return last === undefined || last.table !== table;
   }
 
   factsOf(session_id: string): SessionConfigFacts | undefined {
-    return this.sent.get(session_id)?.facts;
-  }
-
-  forget(session_id: string): void {
-    this.sent.delete(session_id);
-  }
-
-  clear(): void {
-    this.sent.clear();
+    return this.get(session_id)?.facts;
   }
 }
 

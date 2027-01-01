@@ -63,36 +63,57 @@ export async function scanMcpFiles(
   return scanned;
 }
 
-async function readLayer(file: McpFile, log: Log, t: Translator): Promise<ScannedLayer> {
-  const empty: ScannedLayer = { ...file, servers: {} };
+type McpDocumentRead =
+  | { readonly kind: "ok"; readonly document: Record<string, unknown> }
+  | { readonly kind: "missing" }
+  | { readonly kind: "read-error"; readonly cause: unknown }
+  | { readonly kind: "parse-error"; readonly cause: unknown }
+  | { readonly kind: "not-object" };
 
+export async function readMcpDocument(path: string): Promise<McpDocumentRead> {
   let text: string;
   try {
-    text = await readFile(file.path, "utf-8");
+    text = await readFile(path, "utf-8");
   } catch (cause) {
-    if (isMissing(cause)) return empty;
-    log.warn(
-      t("[mcp] 无法读取「{file}」：{why}；这一层不提供任何配置", {
-        file: file.path,
-        why: describe(cause),
-      }),
-    );
-    return empty;
+    if (isMissing(cause)) return { kind: "missing" };
+    return { kind: "read-error", cause };
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
+    return { kind: "parse-error", cause };
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    return { kind: "not-object" };
+  }
+  return { kind: "ok", document: asRecord(parsed) };
+}
+
+async function readLayer(file: McpFile, log: Log, t: Translator): Promise<ScannedLayer> {
+  const empty: ScannedLayer = { ...file, servers: {} };
+  const read = await readMcpDocument(file.path);
+  if (read.kind === "missing") return empty;
+  if (read.kind === "read-error") {
     log.warn(
-      t("[mcp] 无法解析「{file}」：{why}；这一层不提供任何配置", {
+      t("[mcp] 无法读取「{file}」：{why}；这一层不提供任何配置", {
         file: file.path,
-        why: describe(cause),
+        why: describe(read.cause),
       }),
     );
     return empty;
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (read.kind === "parse-error") {
+    log.warn(
+      t("[mcp] 无法解析「{file}」：{why}；这一层不提供任何配置", {
+        file: file.path,
+        why: describe(read.cause),
+      }),
+    );
+    return empty;
+  }
+  if (read.kind === "not-object") {
     log.warn(
       t("[mcp] 无法读取「{file}」：它的内容不是 JSON 对象；这一层不提供任何配置", {
         file: file.path,
@@ -101,7 +122,7 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
     return empty;
   }
 
-  const raw = asRecord(parsed);
+  const raw = read.document;
   const migrated = migrateMcpDocument(raw);
   const document = migrated.value;
   const declared = document.mcp_servers;

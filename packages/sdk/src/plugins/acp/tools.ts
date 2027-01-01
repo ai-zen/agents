@@ -1,6 +1,8 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 
 import type { AcpContentBlock } from "./dialect.js";
+import { recordOf } from "./record.js";
+import { SessionScoped } from "./scoped.js";
 
 export type AcpToolStatus = "pending" | "in_progress" | "completed" | "failed" | "cancelled";
 
@@ -32,13 +34,12 @@ export async function acpToolCallUpdatesOf(
   update: unknown,
   blocksOf: MessageBlocksOf,
 ): Promise<AcpToolCallUpdate[]> {
-  if (typeof update !== "object" || update === null) return [];
-  const record = update as Record<string, unknown>;
-  if (record["sessionUpdate"] !== "agent_message") return [];
-  const message = record["message"];
-  if (typeof message !== "object" || message === null) return [];
+  const record = recordOf(update);
+  if (record === undefined || record["sessionUpdate"] !== "agent_message") return [];
+  const message = recordOf(record["message"]);
+  if (message === undefined) return [];
 
-  const calls = (message as { tool_calls?: unknown }).tool_calls;
+  const calls = message["tool_calls"];
   if (Array.isArray(calls) && calls.length > 0) {
     return calls.flatMap((one) => requestedOf(one));
   }
@@ -47,8 +48,8 @@ export async function acpToolCallUpdatesOf(
 }
 
 function requestedOf(one: unknown): AcpToolCallUpdate[] {
-  if (typeof one !== "object" || one === null) return [];
-  const record = one as Record<string, unknown>;
+  const record = recordOf(one);
+  if (record === undefined) return [];
   const toolCallId = record["id"];
   if (typeof toolCallId !== "string" || toolCallId === "") return [];
   const name = nameOf(record);
@@ -85,9 +86,9 @@ async function answeredOf(
 }
 
 function nameOf(record: Record<string, unknown>): string | undefined {
-  const fn = record["function"];
-  if (typeof fn === "object" && fn !== null) {
-    const inner = (fn as { name?: unknown }).name;
+  const fn = recordOf(record["function"]);
+  if (fn !== undefined) {
+    const inner = fn["name"];
     if (typeof inner === "string" && inner !== "") return inner;
   }
   const own = record["name"];
@@ -101,23 +102,13 @@ function toolStatusOf(status: unknown): AcpToolStatus {
   return "in_progress";
 }
 
-export class ToolCallStates {
-  private readonly sent = new Map<string, Map<string, AcpToolStatus>>();
-
+export class ToolCallStates extends SessionScoped<Map<string, AcpToolStatus>> {
   advance(session_id: string, toolCallId: string, status: AcpToolStatus): boolean {
-    const calls = this.sent.get(session_id) ?? new Map<string, AcpToolStatus>();
+    const calls = this.get(session_id) ?? new Map<string, AcpToolStatus>();
     const seen = calls.get(toolCallId);
     if (seen !== undefined && RANK[status] <= RANK[seen]) return false;
     calls.set(toolCallId, status);
-    this.sent.set(session_id, calls);
+    this.set(session_id, calls);
     return true;
-  }
-
-  forget(session_id: string): void {
-    this.sent.delete(session_id);
-  }
-
-  clear(): void {
-    this.sent.clear();
   }
 }

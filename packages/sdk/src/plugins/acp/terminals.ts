@@ -1,5 +1,6 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import { ASYNC_EXEC_TOOL } from "../async-tasks/names.js";
+import { SessionScoped } from "./scoped.js";
 
 export type AcpForegroundState = "running" | "idle" | "requires_action" | "unknown";
 
@@ -69,9 +70,7 @@ export function finishedTaskOf(message: AgentNS.Message): AcpFinishedTask | unde
   };
 }
 
-export class AsyncTerminals {
-  private readonly sessions = new Map<string, SessionTerminals>();
-
+export class AsyncTerminals extends SessionScoped<SessionTerminals> {
   noteForeground(session_id: string, state: AcpForegroundState): void {
     this.stateOf(session_id).foreground = state;
   }
@@ -140,14 +139,6 @@ export class AsyncTerminals {
     return removed ? [update, this.snapshot(session_id)] : [update];
   }
 
-  forget(session_id: string): void {
-    this.sessions.delete(session_id);
-  }
-
-  clear(): void {
-    this.sessions.clear();
-  }
-
   private snapshot(session_id: string): AcpBackgroundSnapshot {
     return {
       sessionUpdate: "state_update",
@@ -157,7 +148,7 @@ export class AsyncTerminals {
   }
 
   private stateOf(session_id: string): SessionTerminals {
-    let session = this.sessions.get(session_id);
+    let session = this.get(session_id);
     if (session === undefined) {
       session = {
         foreground: "idle",
@@ -165,7 +156,7 @@ export class AsyncTerminals {
         announced: new Set(),
         finished: new Set(),
       };
-      this.sessions.set(session_id, session);
+      this.set(session_id, session);
     }
     return session;
   }

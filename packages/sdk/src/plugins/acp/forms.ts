@@ -17,6 +17,7 @@ import {
 } from "../form/types.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 import { sessionUpdateFrameSchema } from "../session/updates.js";
+import { SessionScoped } from "./scoped.js";
 
 type StringField = Extract<FormField, { type: "string" }>;
 type NumericField = Extract<FormField, { type: "number" | "integer" }>;
@@ -229,34 +230,32 @@ export function formFrameOf(frame: unknown): FormFrame {
   return { kind: "shown", session_id: parsed.data.session_id, forms: read.forms };
 }
 
-export class FormAsks {
-  private readonly asked = new Map<string, Map<string, AbortController>>();
-
+export class FormAsks extends SessionScoped<Map<string, AbortController>> {
   claim(session_id: string, form_id: string): AbortController | undefined {
-    const forms = this.asked.get(session_id) ?? new Map<string, AbortController>();
+    const forms = this.get(session_id) ?? new Map<string, AbortController>();
     if (forms.has(form_id)) return undefined;
     const controller = new AbortController();
     forms.set(form_id, controller);
-    this.asked.set(session_id, forms);
+    this.set(session_id, forms);
     return controller;
   }
 
   retain(session_id: string, hanging: readonly string[]): void {
-    const forms = this.asked.get(session_id);
+    const forms = this.get(session_id);
     if (forms === undefined) return;
     for (const [form_id, controller] of forms) {
       if (hanging.includes(form_id)) continue;
       controller.abort();
       forms.delete(form_id);
     }
-    if (forms.size === 0) this.asked.delete(session_id);
+    if (forms.size === 0) super.forget(session_id);
   }
 
-  forget(session_id: string): void {
+  override forget(session_id: string): void {
     this.retain(session_id, []);
   }
 
-  clear(): void {
-    for (const session_id of [...this.asked.keys()]) this.forget(session_id);
+  override clear(): void {
+    for (const session_id of [...this.keys()]) this.forget(session_id);
   }
 }

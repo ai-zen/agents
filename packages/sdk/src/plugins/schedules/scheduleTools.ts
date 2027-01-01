@@ -2,7 +2,7 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
-import { ArgsTool, stringArg } from "../builtin-tools/args.js";
+import { ArgsTool, json, nullableString, requireCaller, stringArg } from "../builtin-tools/args.js";
 import {
   SCHEDULE_CREATE_TOOL,
   SCHEDULE_DELETE_TOOL,
@@ -32,28 +32,19 @@ const NOT_FOUND_HINT =
   "belongs to another session.";
 
 function callerOf(ctx: ToolCallContext, tool: string): string {
-  const caller = ctx.session_id;
-  if (caller === undefined || caller === "") {
-    throw new Error(
-      `Cannot use "${tool}": this agent belongs to no session, so it has no schedules of its own`,
-    );
-  }
-  return caller;
-}
-
-function json(value: unknown): string {
-  return JSON.stringify(value);
+  return requireCaller(
+    ctx,
+    tool,
+    (name) =>
+      new Error(
+        `Cannot use "${name}": this agent belongs to no session, so it has no schedules of its own`,
+      ),
+  );
 }
 
 function defaultAgentOf(app: ScheduleToolsDeps, agent_id: string | null): string | null {
   if (agent_id === null) return null;
   return app.agents.get(agent_id) === undefined ? null : agent_id;
-}
-
-function nullableString(value: unknown): string | null | undefined {
-  if (value === null) return null;
-  if (typeof value === "string" && value.length > 0) return value;
-  return undefined;
 }
 
 function nullableNumber(value: unknown): number | null | undefined {
@@ -115,6 +106,49 @@ function rejection(cause: unknown): string {
   });
 }
 
+function invalidRule(hint: string, found = false): string {
+  return json({
+    ...(found ? { found: true } : {}),
+    rejected: "schedule-invalid-rule",
+    hint,
+  });
+}
+
+function ruleProperties(mode: "create" | "update") {
+  const create = mode === "create";
+  return {
+    at: {
+      type: ["number", "null"],
+      description: create
+        ? "One-shot rule: epoch milliseconds at which to fire (null unless using this rule)"
+        : "One-shot rule timestamp in epoch milliseconds (null keeps the current rule)",
+    },
+    every: {
+      type: ["number", "null"],
+      description: create
+        ? "Interval rule: milliseconds between runs (null unless using this rule)"
+        : "Interval rule in milliseconds (null keeps the current rule)",
+    },
+    cron: {
+      type: ["string", "null"],
+      description: create
+        ? "Cron rule: 5 fields `minute hour day-of-month month day-of-week` (null unless using this rule)"
+        : "Cron rule expression (null keeps the current rule)",
+    },
+    timezone: {
+      type: ["string", "null"],
+      description: "IANA timezone for a cron rule (null means the host's local timezone)",
+    },
+    missed: {
+      type: ["string", "null"],
+      enum: ["once", "skip", null],
+      description: create
+        ? 'Missed-run policy: "once" (default) or "skip"; null means "once"'
+        : 'Missed-run policy: "once" or "skip" (null keeps the current one)',
+    },
+  };
+}
+
 class ScheduleCreateTool extends ArgsTool {
   readonly name = SCHEDULE_CREATE_TOOL;
   readonly description = [
@@ -146,29 +180,7 @@ class ScheduleCreateTool extends ArgsTool {
         description:
           '"self" delivers into this session; "new-session" opens a new session when it fires',
       },
-      at: {
-        type: ["number", "null"],
-        description:
-          "One-shot rule: epoch milliseconds at which to fire (null unless using this rule)",
-      },
-      every: {
-        type: ["number", "null"],
-        description: "Interval rule: milliseconds between runs (null unless using this rule)",
-      },
-      cron: {
-        type: ["string", "null"],
-        description:
-          "Cron rule: 5 fields `minute hour day-of-month month day-of-week` (null unless using this rule)",
-      },
-      timezone: {
-        type: ["string", "null"],
-        description: "IANA timezone for a cron rule (null means the host's local timezone)",
-      },
-      missed: {
-        type: ["string", "null"],
-        enum: ["once", "skip", null],
-        description: 'Missed-run policy: "once" (default) or "skip"; null means "once"',
-      },
+      ...ruleProperties("create"),
       agent_id: {
         type: ["string", "null"],
         description: "Agent for a new-session target (null means this session's agent)",
@@ -210,14 +222,11 @@ class ScheduleCreateTool extends ArgsTool {
 
     const rule = ruleOf(args, true);
     if (rule === "invalid" || rule === undefined) {
-      return json({
-        rejected: "schedule-invalid-rule",
-        hint: "Give exactly one of at, every or cron.",
-      });
+      return invalidRule("Give exactly one of at, every or cron.");
     }
     const missed = missedOf(args.missed);
     if (missed === "invalid") {
-      return json({ rejected: "schedule-invalid-rule", hint: 'missed must be "once" or "skip".' });
+      return invalidRule('missed must be "once" or "skip".');
     }
 
     try {
@@ -288,27 +297,7 @@ class ScheduleUpdateTool extends ArgsTool {
         description:
           "Agent for a new-session target (only used when changing the target; null means this session's agent)",
       },
-      at: {
-        type: ["number", "null"],
-        description: "One-shot rule timestamp in epoch milliseconds (null keeps the current rule)",
-      },
-      every: {
-        type: ["number", "null"],
-        description: "Interval rule in milliseconds (null keeps the current rule)",
-      },
-      cron: {
-        type: ["string", "null"],
-        description: "Cron rule expression (null keeps the current rule)",
-      },
-      timezone: {
-        type: ["string", "null"],
-        description: "IANA timezone for a cron rule (null means the host's local timezone)",
-      },
-      missed: {
-        type: ["string", "null"],
-        enum: ["once", "skip", null],
-        description: 'Missed-run policy: "once" or "skip" (null keeps the current one)',
-      },
+      ...ruleProperties("update"),
       enabled: {
         type: ["boolean", "null"],
         description: "Whether the schedule is enabled (null keeps it as it is)",
@@ -335,30 +324,18 @@ class ScheduleUpdateTool extends ArgsTool {
 
     const rule = ruleOf(args, false);
     if (rule === "invalid") {
-      return json({
-        found: true,
-        rejected: "schedule-invalid-rule",
-        hint: "Give exactly one of at, every or cron to change the rule.",
-      });
+      return invalidRule("Give exactly one of at, every or cron to change the rule.", true);
     }
     const missed = missedOf(args.missed);
     if (missed === "invalid") {
-      return json({
-        found: true,
-        rejected: "schedule-invalid-rule",
-        hint: 'missed must be "once" or "skip".',
-      });
+      return invalidRule('missed must be "once" or "skip".', true);
     }
 
     const message = nullableString(args.message);
     const enabled = typeof args.enabled === "boolean" ? args.enabled : undefined;
     const target = await this.targetOf(row, args, caller);
     if (target === "invalid") {
-      return json({
-        found: true,
-        rejected: "schedule-invalid-rule",
-        hint: 'target must be "self" or "new-session".',
-      });
+      return invalidRule('target must be "self" or "new-session".', true);
     }
 
     try {

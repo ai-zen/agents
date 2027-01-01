@@ -1,14 +1,17 @@
-import type { AgentNS, ModelDeclaration, Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 import type { TaskOutcome, ToolDeclaration } from "@modelcontextprotocol/ext-tasks/client";
 
-import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
-import type { EndpointRow } from "../models/records.js";
-import { assetSectionOf } from "../asset/records.js";
-import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { withElicitationSession } from "./McpElicitation.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
 import { CANCEL_MCP_TASK_TOOL, GET_MCP_TASK_RESULT_TOOL } from "./McpTaskNotice.js";
+import {
+  callResultToContent,
+  contentOf,
+  mediaOf,
+  resourceSection,
+  type McpToolDeps,
+} from "./mcpMedia.js";
 import type { McpConnectable } from "./records.js";
 
 export const LOAD_MCP_TOOL = "load_mcp";
@@ -18,11 +21,6 @@ export const CALL_MCP_TOOL = "call_mcp_tool";
 export const READ_MCP_RESOURCE_TOOL = "read_mcp_resource";
 
 const EMPTY_HINT = "(No MCP servers available, ask the user to add one)";
-
-export type McpToolDeps = Pick<
-  App,
-  "models" | "settings" | "assets" | "mcp" | "clock" | "translator"
->;
 
 function connectionsOf(deps: McpToolDeps): McpConnections {
   return deps.mcp.connections;
@@ -59,6 +57,34 @@ abstract class ConnectedMcpTool implements Tool {
 
   protected notConnected(serverName: string): string {
     return `Call load_mcp to connect "${serverName}" first`;
+  }
+
+  protected connections(): McpConnections {
+    return connectionsOf(this.deps);
+  }
+
+  protected ready(ctx: ToolCallContext, serverName: string): string | undefined {
+    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
+    if (this.connections().state(ctx.cwd, serverName) !== "connected") {
+      return this.notConnected(serverName);
+    }
+    return undefined;
+  }
+
+  protected clientFor(
+    ctx: ToolCallContext,
+    serverName: string,
+  ): NonNullable<ReturnType<McpConnections["clientOf"]>> | string {
+    const client = this.connections().clientOf(ctx.cwd, serverName);
+    return client === undefined ? `MCP server "${serverName}" client is not available` : client;
+  }
+
+  protected bridgeFor(
+    ctx: ToolCallContext,
+    serverName: string,
+  ): NonNullable<ReturnType<McpConnections["taskBridgeOf"]>> | string {
+    const bridge = this.connections().taskBridgeOf(ctx.cwd, serverName);
+    return bridge === undefined ? `MCP server "${serverName}" client is not available` : bridge;
   }
 
   abstract call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult>;
@@ -202,23 +228,20 @@ export class CallMcpTool extends ConnectedMcpTool {
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const args = toolArgs(input);
     const serverName = serverNameOf(args);
-    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
-
-    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return this.notConnected(serverName);
-    }
-
-    const client = connectionsOf(this.deps).clientOf(ctx.cwd, serverName);
-    if (client === undefined) return `MCP server "${serverName}" client is not available`;
+    const blocked = this.ready(ctx, serverName);
+    if (blocked !== undefined) return blocked;
+    const client = this.clientFor(ctx, serverName);
+    if (typeof client === "string") return client;
 
     const toolName = typeof args.tool === "string" ? args.tool : "";
     const toolArguments = parseToolArguments(args.arguments);
     if (typeof toolArguments === "string") return toolArguments;
 
     try {
-      connectionsOf(this.deps).touch(ctx.cwd, serverName);
+      const connections = this.connections();
+      connections.touch(ctx.cwd, serverName);
       const media = mediaOf(ctx, this.deps);
-      const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
+      const bridge = connections.taskBridgeOf(ctx.cwd, serverName);
 
       return await withElicitationSession(client, ctx.session_id, async () => {
         if (bridge === undefined) {
@@ -226,13 +249,13 @@ export class CallMcpTool extends ConnectedMcpTool {
             { name: toolName, arguments: toolArguments },
             { signal: ctx.signal },
           );
-          return await callResultToContent(result, this.deps, media);
+          return await callResultToContent(result, CALL_MCP_TOOL, this.deps, media);
         }
 
         const call = await bridge.call({
           tool: toolName,
           args: toolArguments,
-          ...declarationOf(connectionsOf(this.deps).manifestOf(ctx.cwd, serverName), toolName),
+          ...declarationOf(connections.manifestOf(ctx.cwd, serverName), toolName),
           ...(ctx.session_id === undefined ? {} : { session_id: ctx.session_id }),
           ...(ctx.signal === undefined ? {} : { signal: ctx.signal }),
         });
@@ -257,16 +280,14 @@ export class GetMcpTaskResultTool extends ConnectedMcpTool {
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const args = toolArgs(input);
     const serverName = serverNameOf(args);
-    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
-    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return this.notConnected(serverName);
-    }
-    const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
-    if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
+    const blocked = this.ready(ctx, serverName);
+    if (blocked !== undefined) return blocked;
+    const bridge = this.bridgeFor(ctx, serverName);
+    if (typeof bridge === "string") return bridge;
 
     const task_id = String(args.task_id ?? "");
     try {
-      connectionsOf(this.deps).touch(ctx.cwd, serverName);
+      this.connections().touch(ctx.cwd, serverName);
       const outcome = await bridge.getResult(task_id);
       return await outcomeToContent(outcome, this.deps, mediaOf(ctx, this.deps));
     } catch (cause) {
@@ -285,16 +306,14 @@ export class CancelMcpTaskTool extends ConnectedMcpTool {
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const args = toolArgs(input);
     const serverName = serverNameOf(args);
-    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
-    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return this.notConnected(serverName);
-    }
-    const bridge = connectionsOf(this.deps).taskBridgeOf(ctx.cwd, serverName);
-    if (bridge === undefined) return `MCP server "${serverName}" client is not available`;
+    const blocked = this.ready(ctx, serverName);
+    if (blocked !== undefined) return blocked;
+    const bridge = this.bridgeFor(ctx, serverName);
+    if (typeof bridge === "string") return bridge;
 
     const task_id = String(args.task_id ?? "");
     try {
-      connectionsOf(this.deps).touch(ctx.cwd, serverName);
+      this.connections().touch(ctx.cwd, serverName);
       await bridge.cancel(task_id);
       return JSON.stringify({ task_id, cancelled: true });
     } catch (cause) {
@@ -337,9 +356,11 @@ function taskHandleText(server: string, task_id: string): string {
 async function outcomeToContent(
   outcome: TaskOutcome<unknown>,
   deps: McpToolDeps,
-  media: MediaContext,
+  media: ReturnType<typeof mediaOf>,
 ): Promise<AgentNS.ToolResult> {
-  if (outcome.status === "completed") return await callResultToContent(outcome.result, deps, media);
+  if (outcome.status === "completed") {
+    return await callResultToContent(outcome.result, CALL_MCP_TOOL, deps, media);
+  }
   if (outcome.status === "cancelled") return `❌ The task was cancelled`;
   return `❌ The task failed: ${outcome.error.message}`;
 }
@@ -361,18 +382,15 @@ export class ReadMcpResourceTool extends ConnectedMcpTool {
   async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
     const args = toolArgs(input);
     const serverName = serverNameOf(args);
-    if (!this.allowed.has(serverName)) return this.unavailable(serverName);
-
-    if (connectionsOf(this.deps).state(ctx.cwd, serverName) !== "connected") {
-      return this.notConnected(serverName);
-    }
-    const client = connectionsOf(this.deps).clientOf(ctx.cwd, serverName);
-    if (client === undefined) return `MCP server "${serverName}" client is not available`;
+    const blocked = this.ready(ctx, serverName);
+    if (blocked !== undefined) return blocked;
+    const client = this.clientFor(ctx, serverName);
+    if (typeof client === "string") return client;
 
     const uri = typeof args.uri === "string" ? args.uri : "";
 
     try {
-      connectionsOf(this.deps).touch(ctx.cwd, serverName);
+      this.connections().touch(ctx.cwd, serverName);
 
       const result = await withElicitationSession(client, ctx.session_id, () =>
         client.readResource({ uri }, { signal: ctx.signal }),
@@ -389,237 +407,6 @@ export class ReadMcpResourceTool extends ConnectedMcpTool {
       return `❌ Failed to read resource "${uri}": ${describe(cause)}`;
     }
   }
-}
-
-async function callResultToContent(
-  raw: unknown,
-  deps: McpToolDeps,
-  media: MediaContext,
-): Promise<AgentNS.ToolResult> {
-  const contents = (raw as { content?: unknown[] } | null)?.content ?? [];
-
-  const sections = await Promise.all(contents.map((block) => toMessageSection(block, deps, media)));
-  return await contentOf(CALL_MCP_TOOL, sections, raw, media);
-}
-
-interface MediaContext {
-  readonly model: ModelDeclaration | undefined;
-  readonly endpoint: EndpointRow | undefined;
-  readonly provider_session_id: string | undefined;
-
-  readonly limit: number;
-}
-
-function mediaOf(ctx: ToolCallContext, deps: McpToolDeps): MediaContext {
-  return {
-    model: ctx.agent?.model?.declaration,
-
-    endpoint: deps.models.endpoint(ctx.agent?.model?.endpoint_id ?? ""),
-    provider_session_id: ctx.session_id,
-
-    limit: deps.settings.scoped({ cwd: ctx.cwd }).max_tool_output,
-  };
-}
-
-const EXT_BY_MIME: Readonly<Record<string, string>> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-  "audio/wav": "wav",
-  "audio/mpeg": "mp3",
-  "application/pdf": "pdf",
-};
-
-async function mediaSection(
-  data: string,
-  mime: string,
-  deps: McpToolDeps,
-  media: MediaContext,
-): Promise<AgentNS.MessageContentSection> {
-  const extension = EXT_BY_MIME[mime] ?? "bin";
-  const filename = `mcp-media-${deps.clock.now()}.${extension}`;
-
-  if (mime.startsWith("image/") && !(media.model?.input.includes("image") ?? true)) {
-    return {
-      type: "text",
-      text: `[Image] ${filename} (the current model does not support image input; use a vision-capable model to view it)`,
-    };
-  }
-
-  try {
-    const row = await deps.assets.put(new Uint8Array(Buffer.from(data, "base64")), {
-      mime,
-      name: filename,
-
-      ...(media.endpoint === undefined ? {} : { endpoint: media.endpoint }),
-      ...(media.provider_session_id === undefined
-        ? {}
-        : { provider_session_id: media.provider_session_id }),
-    });
-    return assetSectionOf(row);
-  } catch (cause) {
-    return { type: "text", text: `[media] Failed to convert (${mime}): ${describe(cause)}` };
-  }
-}
-
-async function resourceSection(
-  item: unknown,
-  deps: McpToolDeps,
-  media: MediaContext,
-): Promise<AgentNS.MessageContentSection> {
-  const block = (item ?? {}) as { text?: unknown; blob?: unknown; mimeType?: unknown };
-  if (typeof block.text === "string") return { type: "text", text: block.text };
-  if (typeof block.blob === "string") {
-    return await mediaSection(
-      block.blob,
-      typeof block.mimeType === "string" ? block.mimeType : "application/octet-stream",
-      deps,
-      media,
-    );
-  }
-  return { type: "text", text: JSON.stringify(item) };
-}
-
-async function toMessageSection(
-  block: unknown,
-  deps: McpToolDeps,
-  media: MediaContext,
-): Promise<AgentNS.MessageContentSection> {
-  const content = (block ?? {}) as {
-    type?: string;
-    data?: unknown;
-    mimeType?: unknown;
-    resource?: unknown;
-    name?: unknown;
-    uri?: unknown;
-    text?: unknown;
-  };
-  switch (content.type) {
-    case "image":
-      return await mediaSection(
-        typeof content.data === "string" ? content.data : "",
-        typeof content.mimeType === "string" ? content.mimeType : "image/png",
-        deps,
-        media,
-      );
-
-    case "audio":
-      return await mediaSection(
-        typeof content.data === "string" ? content.data : "",
-        typeof content.mimeType === "string" ? content.mimeType : "audio/wav",
-        deps,
-        media,
-      );
-
-    case "resource":
-      return await resourceSection(content.resource, deps, media);
-
-    case "resource_link": {
-      const parts = [content.name, content.uri, content.mimeType].filter(
-        (part): part is string => typeof part === "string" && part !== "",
-      );
-      return { type: "text", text: `[resource_link] ${parts.join(" · ")}` };
-    }
-
-    case "text":
-      return { type: "text", text: typeof content.text === "string" ? content.text : "" };
-
-    default:
-      return { type: "text", text: JSON.stringify(block) };
-  }
-}
-
-interface McpCallOutput {
-  readonly sections: readonly AgentNS.MessageContentSection[];
-
-  readonly fullText: string;
-
-  readonly chars: number;
-
-  readonly isError: boolean;
-}
-
-async function protectCallOutput(
-  tool: string,
-  output: McpCallOutput,
-  limit: number,
-): Promise<AgentNS.ToolResult> {
-  const { sections, fullText, chars, isError } = output;
-
-  const guarded = await guardOutput({
-    tool,
-    content: output,
-    isOverLimit: (value) => value.chars > limit,
-    dump: (_dir, value): readonly GuardDumpFile[] => [
-      { name: "result.txt", content: value.fullText },
-    ],
-    buildWarning: (ctx) => {
-      const preview = headTailPreview(fullText);
-      return JSON.stringify({
-        outputTooLarge: true,
-        ...(isError ? { isError: true } : {}),
-        warning:
-          `Text output too large: ${chars} characters, exceeding the limit of ${limit} characters. ` +
-          `The full text has been written to disk (result.txt); use read to page through it.`,
-        files: ctx.files,
-        chars,
-        ...preview,
-      });
-    },
-  });
-
-  if (typeof guarded === "string") {
-    const collapsed: AgentNS.MessageContentSection[] = [];
-    let placed = false;
-    for (const section of sections) {
-      if (section.type === "text") {
-        if (!placed) {
-          collapsed.push({ type: "text", text: guarded });
-          placed = true;
-        }
-        continue;
-      }
-      collapsed.push(section);
-    }
-
-    return collapsed.length === 1 && collapsed[0].type === "text" ? collapsed[0].text : collapsed;
-  }
-
-  const hasMedia = sections.some((section) => section.type !== "text");
-  if (!hasMedia) return isError ? `❌ Tool execution failed:\n${fullText}` : fullText;
-  return isError ? [{ type: "text", text: "❌ Tool execution failed:" }, ...sections] : sections;
-}
-
-async function contentOf(
-  tool: string,
-  sections: readonly AgentNS.MessageContentSection[],
-  raw: unknown,
-  media: MediaContext,
-): Promise<AgentNS.ToolResult> {
-  const isError = Boolean((raw as { isError?: boolean } | null)?.isError);
-
-  if (sections.length === 0) {
-    const json = JSON.stringify(raw);
-    return await protectCallOutput(
-      tool,
-      {
-        sections: [{ type: "text", text: json }],
-        fullText: json,
-        chars: json.length,
-        isError,
-      },
-      media.limit,
-    );
-  }
-
-  const textSections = sections.filter(
-    (section): section is AgentNS.TextContentSection => section.type === "text",
-  );
-  const fullText = textSections.map((section) => section.text).join("\n");
-  const chars = textSections.reduce((total, section) => total + section.text.length, 0);
-
-  return await protectCallOutput(tool, { sections, fullText, chars, isError }, media.limit);
 }
 
 function parseToolArguments(raw: unknown): Record<string, unknown> | string {

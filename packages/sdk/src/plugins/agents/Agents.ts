@@ -1,28 +1,32 @@
-import { readdir, readFile, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 
 import { AgentNS, REASONING_LEVELS } from "@ai-zen/agents-core";
-import type { ReasoningLevel } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import type { Log } from "../../app/ports.js";
-import { translatedLog, type Translator } from "../../app/translator/index.js";
 import { writeJsonFile } from "../../app/bootstrap.js";
-import { asRecord, describe, reportUnknownKeys, textOf } from "../../app/document.js";
-import { ownGenerationProblem, stamped } from "../../app/generation.js";
+import { asRecord, textOf } from "../../app/document.js";
+import { stamped } from "../../app/generation.js";
 import type { RowCells } from "../../app/Rows.js";
-import { migrateAgentDocument } from "../../app/legacy.js";
-import { DENY_ALL, dimensionSchema, type Permissions, permissionsIn } from "./Permissions.js";
 import { HostError } from "../../app/errors.js";
+import { translatedLog, type Translator } from "../../app/translator/index.js";
 import { listModels } from "../models/catalog.js";
 import { reloadDefinition } from "./reload.js";
 import {
   type AgentDefinition,
   type AgentDefinitionRow,
-  type AgentModelParams,
   agentDefinitionWireRowOf,
   definitionExtOf,
 } from "./records.js";
+import { DENY_ALL, dimensionSchema, type Permissions, permissionsIn } from "./Permissions.js";
+import {
+  reportUnknownFields,
+  readDir,
+  readOne,
+  isReasoningLevel,
+  wroteOf,
+  type DefinitionEntry,
+} from "./loader.js";
 
 export type { AgentDefinition } from "./records.js";
 
@@ -305,123 +309,124 @@ export class Agents {
   }
 
   private validated(document: Record<string, unknown>): Record<string, unknown> {
-    const id = assertAgentId(document.id, this.app.translator.t);
-
-    if (
-      !Array.isArray(document.messages) ||
-      !document.messages.some((message) => asRecord(message).role === AgentNS.Role.System)
-    ) {
-      throw new HostError(
-        "agent-system-message-missing",
-        this.app.translator.t(
-          "助手定义「{id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词",
-          { id },
-        ),
-        { entity: "agent", agent_id: id },
-      );
-    }
-
-    if (document.permissions !== undefined && document.permissions !== null) {
-      const permissions = asRecord(document.permissions);
-      for (const dimension of dimensionSchema.options) {
-        const cell = permissions[dimension];
-        if (cell === undefined) continue;
-
-        const rule = asRecord(cell);
-        const allow = rule.allow;
-        const deny = rule.deny;
-
-        if ((allow === undefined) === (deny === undefined)) {
-          throw new HostError(
-            "agent-permission-ambiguous",
-            this.app.translator.t(
-              "助手定义「{id}」的 {dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出",
-              { id, dimension },
-            ),
-            { entity: "agent", agent_id: id, dimension },
-          );
-        }
-
-        const names = allow ?? deny;
-        if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) {
-          throw new HostError(
-            "agent-permission-names",
-            this.app.translator.t(
-              "助手定义「{id}」的 {dimension} 权限必须是名称列表（字符串数组）",
-              { id, dimension },
-            ),
-            { entity: "agent", agent_id: id, dimension },
-          );
-        }
-      }
-    }
-
-    if (document.model_params !== undefined) {
-      if (
-        document.model_params === null ||
-        typeof document.model_params !== "object" ||
-        Array.isArray(document.model_params)
-      ) {
-        throw new HostError(
-          "agent-model-params-invalid",
-          this.app.translator.t("助手定义「{id}」的 model_params 必须是对象", { id }),
-          { entity: "agent", agent_id: id, field: "model_params" },
-        );
-      }
-      const params = asRecord(document.model_params);
-      if (params.reasoning_level !== undefined) {
-        const level = params.reasoning_level;
-        if (typeof level !== "string" || !isReasoningLevel(level)) {
-          throw new HostError(
-            "agent-model-params-invalid",
-            this.app.translator.t(
-              "助手定义「{id}」的 model_params.reasoning_level 必须是 {levels} 之一，实际写入的是 {wrote}",
-              {
-                id,
-                levels: REASONING_LEVELS.join("、"),
-                wrote: wroteOf(level),
-              },
-            ),
-            {
-              entity: "agent",
-              agent_id: id,
-              field: "model_params.reasoning_level",
-              value: level,
-            },
-          );
-        }
-      }
-    }
-
-    const model_id = textOf(document.model_id);
-    if (
-      model_id !== undefined &&
-      !listModels(this.app).some((row) => textOf(row.id) === model_id)
-    ) {
-      throw new HostError(
-        "agent-model-missing",
-        this.app.translator.t("配置中没有 id 为「{model_id}」的模型", { model_id }),
-        {
-          entity: "model",
-          model_id,
-        },
-      );
-    }
+    const t = this.app.translator.t;
+    const id = assertAgentId(document.id, t);
+    assertSystemMessage(document, id, t);
+    assertPermissions(document, id, t);
+    assertModelParams(document, id, t);
+    assertModelExists(document, id, this.app, t);
 
     for (const cells of this.app.rows.claims("agent")) {
-      cells.checkFile?.(document, this.app.translator.t);
+      cells.checkFile?.(document, t);
     }
 
     return document;
   }
 }
 
-interface DefinitionEntry {
-  readonly file: string;
-  readonly row: Omit<AgentDefinitionRow, "ext">;
-  readonly document: Record<string, unknown>;
+function assertSystemMessage(document: Record<string, unknown>, id: string, t: Translator): void {
+  if (
+    !Array.isArray(document.messages) ||
+    !document.messages.some((message) => asRecord(message).role === AgentNS.Role.System)
+  ) {
+    throw new HostError(
+      "agent-system-message-missing",
+      t(
+        "助手定义「{id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词",
+        { id },
+      ),
+      { entity: "agent", agent_id: id },
+    );
+  }
+}
 
-  folded?: { readonly claims: readonly RowCells[]; readonly definition: AgentDefinition };
+function assertPermissions(document: Record<string, unknown>, id: string, t: Translator): void {
+  if (document.permissions === undefined || document.permissions === null) return;
+  const permissions = asRecord(document.permissions);
+  for (const dimension of dimensionSchema.options) {
+    const cell = permissions[dimension];
+    if (cell === undefined) continue;
+
+    const rule = asRecord(cell);
+    const allow = rule.allow;
+    const deny = rule.deny;
+
+    if ((allow === undefined) === (deny === undefined)) {
+      throw new HostError(
+        "agent-permission-ambiguous",
+        t(
+          "助手定义「{id}」的 {dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出",
+          { id, dimension },
+        ),
+        { entity: "agent", agent_id: id, dimension },
+      );
+    }
+
+    const names = allow ?? deny;
+    if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) {
+      throw new HostError(
+        "agent-permission-names",
+        t("助手定义「{id}」的 {dimension} 权限必须是名称列表（字符串数组）", { id, dimension }),
+        { entity: "agent", agent_id: id, dimension },
+      );
+    }
+  }
+}
+
+function assertModelParams(document: Record<string, unknown>, id: string, t: Translator): void {
+  if (document.model_params === undefined) return;
+  if (
+    document.model_params === null ||
+    typeof document.model_params !== "object" ||
+    Array.isArray(document.model_params)
+  ) {
+    throw new HostError(
+      "agent-model-params-invalid",
+      t("助手定义「{id}」的 model_params 必须是对象", { id }),
+      { entity: "agent", agent_id: id, field: "model_params" },
+    );
+  }
+  const params = asRecord(document.model_params);
+  if (params.reasoning_level === undefined) return;
+  const level = params.reasoning_level;
+  if (typeof level !== "string" || !isReasoningLevel(level)) {
+    throw new HostError(
+      "agent-model-params-invalid",
+      t(
+        "助手定义「{id}」的 model_params.reasoning_level 必须是 {levels} 之一，实际写入的是 {wrote}",
+        {
+          id,
+          levels: REASONING_LEVELS.join("、"),
+          wrote: wroteOf(level),
+        },
+      ),
+      {
+        entity: "agent",
+        agent_id: id,
+        field: "model_params.reasoning_level",
+        value: level,
+      },
+    );
+  }
+}
+
+function assertModelExists(
+  document: Record<string, unknown>,
+  id: string,
+  app: Pick<App, "agents" | "models">,
+  t: Translator,
+): void {
+  const model_id = textOf(document.model_id);
+  if (model_id !== undefined && !listModels(app).some((row) => textOf(row.id) === model_id)) {
+    throw new HostError(
+      "agent-model-missing",
+      t("配置中没有 id 为「{model_id}」的模型", { model_id }),
+      {
+        entity: "model",
+        model_id,
+      },
+    );
+  }
 }
 
 function sameCells(left: readonly RowCells[], right: readonly RowCells[]): boolean {
@@ -437,83 +442,6 @@ function byFileName<T>(rows: ReadonlyMap<string, T>): Array<[string, T]> {
   });
 }
 
-async function readDir(dir: string, log: Log, t: Translator): Promise<DefinitionEntry[]> {
-  let names: string[];
-  try {
-    names = await readdir(dir);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw cause;
-  }
-
-  const reads: DefinitionEntry[] = [];
-  for (const name of names.sort()) {
-    if (!name.endsWith(".json")) continue;
-    const read = await readOne(join(dir, name), log, t, false);
-    if (read !== undefined) reads.push(read);
-  }
-  return reads;
-}
-
-async function readOne(
-  file: string,
-  log: Log,
-  t: Translator,
-  missingIsSilent = false,
-): Promise<DefinitionEntry | undefined> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await readFile(file, "utf8"));
-  } catch (cause) {
-    const silent = missingIsSilent && (cause as NodeJS.ErrnoException).code === "ENOENT";
-    if (!silent) log.warn(t("无法读取助手定义「{file}」：{why}", { file, why: describe(cause) }));
-    return undefined;
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    log.warn(t("无法读取助手定义「{file}」：该文件的内容不是 JSON 对象", { file }));
-    return undefined;
-  }
-
-  const raw = asRecord(parsed);
-
-  const foreign = ownGenerationProblem(raw, file, t);
-  if (foreign !== null) {
-    log.warn(foreign);
-    return undefined;
-  }
-  const migrated = migrateAgentDocument(raw);
-  const document = migrated.value;
-  if (migrated.changed) {
-    try {
-      await writeJsonFile(file, stamped(document));
-    } catch (cause) {
-      log.warn(t("无法写回迁移后的助手定义「{file}」：{why}", { file, why: describe(cause) }));
-    }
-  }
-  const name = basename(file, ".json");
-  const self = textOf(document.id);
-  if (self !== undefined && self !== name) {
-    log.warn(
-      t(
-        "无法读取助手定义「{file}」：该定义自称「{self}」，而定义的 id 就是文件名「{name}」（agents/<id>.json）",
-        { file, self, name },
-      ),
-    );
-    return undefined;
-  }
-  const id = name;
-  return {
-    file,
-    row: {
-      id,
-      model_id: textOf(document.model_id) ?? null,
-      model_params: modelParamsOf(document.model_params, file, log, t),
-      permissions: permissionsOf(document.permissions, `${file}`, log, t),
-    },
-    document: { id, ...document },
-  };
-}
-
 function withoutKeys(document: Record<string, unknown>, keys: readonly string[]): string {
   const rest = { ...document };
   for (const key of keys) delete rest[key];
@@ -527,98 +455,6 @@ function copyOf(document: Record<string, unknown>): Record<string, unknown> {
 function messagesCopyOf(value: unknown): AgentNS.Message[] {
   const messages = messagesOf(value);
   return messages.length === 0 ? [] : (JSON.parse(JSON.stringify(messages)) as AgentNS.Message[]);
-}
-
-const DEFINITION_FIELDS = [
-  "id",
-  "name",
-  "description",
-  "model_id",
-  "model_params",
-  "permissions",
-  "messages",
-  "custom",
-  "created_at",
-  "updated_at",
-  "version",
-] as const;
-
-function reportUnknownFields(
-  raw: Record<string, unknown>,
-  file: string,
-  claims: readonly RowCells[],
-  log: Log,
-  t: Translator,
-  unknownSaid: Map<string, ReadonlySet<string>>,
-): void {
-  const known = new Set<string>([
-    ...DEFINITION_FIELDS,
-    ...claims
-      .map((cells) => cells.fileKey?.split(".")[0])
-      .filter((key): key is string => key !== undefined),
-  ]);
-  const keys = [
-    ...Object.keys(raw).filter((key) => !known.has(key)),
-    ...nestedModelParamsKeys(raw.model_params),
-  ];
-  unknownSaid.set(
-    file,
-    reportUnknownKeys(
-      keys,
-      unknownSaid.get(file),
-      (key) => key,
-      (key) => log.warn(t("无法读取助手定义「{file}」的 {key}：是未知字段，已忽略", { file, key })),
-    ),
-  );
-}
-
-function nestedModelParamsKeys(value: unknown): string[] {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return [];
-  return Object.keys(value)
-    .filter((key) => key !== "reasoning_level")
-    .map((key) => `model_params.${key}`);
-}
-
-function modelParamsOf(value: unknown, file: string, log: Log, t: Translator): AgentModelParams {
-  if (value === undefined || value === null) return { reasoning_level: null };
-  if (typeof value !== "object" || Array.isArray(value)) {
-    log.warn(
-      t(
-        "无法使用助手定义「{file}」的「model_params」：写入的不是对象，因此该定义下的会话不设默认思考档位",
-        { file },
-      ),
-    );
-    return { reasoning_level: null };
-  }
-  const level = asRecord(value).reasoning_level;
-  if (level === undefined || level === null) return { reasoning_level: null };
-  if (typeof level !== "string" || !isReasoningLevel(level)) {
-    log.warn(
-      t(
-        "无法读取助手定义「{file}」的 model_params.reasoning_level：实际写入的是 {wrote}，不是内核支持的思考档位（{levels}），因此该字段不生效",
-        { file, wrote: wroteOf(level), levels: REASONING_LEVELS.join("、") },
-      ),
-    );
-    return { reasoning_level: null };
-  }
-  return { reasoning_level: level };
-}
-
-function isReasoningLevel(level: string): level is ReasoningLevel {
-  return REASONING_LEVELS.some((known) => known === level);
-}
-
-function wroteOf(value: unknown): string {
-  try {
-    return JSON.stringify(value) ?? String(value);
-  } catch {
-    return String(value);
-  }
-}
-
-function permissionsOf(value: unknown, where: string, log: Log, t: Translator): Permissions {
-  if (value === undefined || value === null) return DENY_ALL;
-  return permissionsIn(value, where, log, t);
 }
 
 function messagesOf(value: unknown): AgentNS.Message[] {

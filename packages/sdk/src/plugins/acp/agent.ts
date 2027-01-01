@@ -3,17 +3,14 @@ import { resolve } from "node:path";
 
 import type { Translator } from "../../app/translator/index.js";
 
-import type { Log } from "../../app/ports.js";
 import { assetSectionOf } from "../asset/records.js";
-import { HostError, internalError } from "../../app/errors.js";
+import { HostError } from "../../app/errors.js";
 import {
   agent,
   methods,
   PROTOCOL_VERSION,
-  RequestError,
   type AgentApp,
   type AgentConnection,
-  type CancelSessionNotification,
   type CloseSessionRequest,
   type CloseSessionResponse,
   type DeleteSessionRequest,
@@ -45,106 +42,42 @@ import {
   sessionConfigFactsOf,
   type SessionConfigFacts,
 } from "./configOptions.js";
-import { acpFrameUpdatesOf, type AcpUpdate, type AssetBytesOf } from "./dialect.js";
+import type { AssetBytesOf } from "./dialect.js";
 import { AsyncTerminals } from "./terminals.js";
-import { failureOfCategory, invalidParams } from "./failures.js";
+import { invalidParams } from "./failures.js";
+import { FormBridge } from "./formBridge.js";
 import {
-  elicitationFormAdvertised,
-  formAnswerOf,
-  formFrameOf,
-  formRouteOf,
-  FormAsks,
-} from "./forms.js";
-import type { FormAnswer, FormRequest } from "../form/types.js";
-
+  attachFailure,
+  failureOf,
+  readFrames,
+  refuseUnsupportedInputs,
+  sessionIdIn,
+  systemPromptTextOf,
+  translated,
+  updateIn,
+  type FrameStream,
+  type StreamOutcome,
+} from "./frames.js";
 import { promptText, type UploadImage } from "./promptText.js";
+import { recordOf } from "./record.js";
 import type { SessionView } from "../session/records.js";
 import type { AcpServices, Versions } from "./services.js";
 import { SessionInfos } from "./notices.js";
 import { HeldFrames, replayCompleteFrame, replayCursorOf, replayUpdatesOf } from "./replay.js";
 import { ToolCallStates, type AcpToolStatus } from "./tools.js";
 import { contextWindowOf, turnEndedIn, UsageStates } from "./usage.js";
-import {
-  SubagentStates,
-  subagentGoneOf,
-  subagentUpdateOf,
-  type AcpSubagentUpdate,
-} from "./subagents.js";
-import type { RowChange } from "../session/Sessions.js";
+import { SubagentBridge } from "./subagentBridge.js";
 
 const AGENT_NAME = "ai-zen";
 
 type VersionedInfo = Implementation & { versions: Versions };
-
-type StreamOutcome =
-  { readonly kind: "lost"; readonly cause: unknown } | { readonly kind: "completed" };
-
-interface FrameStream {
-  readonly settled: Promise<void>;
-
-  readonly ended: boolean;
-  stop(): void;
-}
-
-function readFrames(
-  frames: AsyncIterable<unknown>,
-  onFrame: (frame: unknown) => void,
-  onEnd: (outcome: StreamOutcome) => void,
-): FrameStream {
-  const iterator = frames[Symbol.asyncIterator]();
-
-  let ended = false;
-  let settle: () => void = () => {};
-  const settled = new Promise<void>((resolve) => {
-    settle = resolve;
-  });
-
-  const finish = (outcome: StreamOutcome | undefined): void => {
-    if (ended) return;
-    ended = true;
-    settle();
-    if (outcome !== undefined) onEnd(outcome);
-  };
-
-  void (async () => {
-    try {
-      for (;;) {
-        const step = await iterator.next();
-
-        if (ended) return;
-        if (step.done === true) {
-          finish({ kind: "completed" });
-          return;
-        }
-        onFrame(step.value);
-        settle();
-      }
-    } catch (cause) {
-      finish({ kind: "lost", cause: cause instanceof HostError ? cause : internalError(cause) });
-    }
-  })();
-
-  return {
-    settled,
-    get ended(): boolean {
-      return ended;
-    },
-    stop(): void {
-      finish(undefined);
-      const closing = iterator.return?.();
-      if (closing !== undefined) void Promise.resolve(closing).catch(() => {});
-    },
-  };
-}
 
 export class AcpAgent {
   private readonly streams = new Map<string, FrameStream>();
 
   private connection: AgentConnection | undefined;
 
-  private elicitationForm = false;
-
-  private readonly formAsks = new FormAsks();
+  private readonly forms: FormBridge;
 
   private readonly toolCallStates = new ToolCallStates();
 
@@ -156,7 +89,7 @@ export class AcpAgent {
 
   private readonly usage = new UsageStates();
 
-  private readonly subagents = new SubagentStates();
+  private readonly subagents: SubagentBridge;
   private readonly terminals = new AsyncTerminals();
 
   private offRows: (() => void) | undefined;
@@ -167,7 +100,22 @@ export class AcpAgent {
 
   private readonly torn = new Set<string>();
 
-  constructor(private readonly services: AcpServices) {}
+  constructor(private readonly services: AcpServices) {
+    this.forms = new FormBridge({
+      forms: services.forms,
+      log: services.log,
+      t: services.translator,
+      track: (task) => this.track(task),
+    });
+    this.subagents = new SubagentBridge({
+      services,
+      hasStream: (session_id) => this.streams.has(session_id),
+      forward: (frame) => this.forward(frame),
+      enqueue: (task) => {
+        this.sending = this.sending.then(task);
+      },
+    });
+  }
 
   private get t(): Translator {
     return this.services.translator;
@@ -217,7 +165,7 @@ export class AcpAgent {
     const connection = app.connect(stream);
     this.connection = connection;
 
-    this.offRows = this.services.sessions.watchRows((change) => this.rowChanged(change));
+    this.offRows = this.services.sessions.watchRows((change) => this.subagents.rowChanged(change));
     await connection.closed;
     this.close();
 
@@ -235,7 +183,7 @@ export class AcpAgent {
     for (const stream of this.streams.values()) stream.stop();
     this.streams.clear();
 
-    this.formAsks.clear();
+    this.forms.clear();
     this.toolCallStates.clear();
     this.heldFrames.clear();
     this.sessionInfos.clear();
@@ -261,7 +209,7 @@ export class AcpAgent {
   }
 
   private async initialize(params: InitializeRequest): Promise<InitializeResponse> {
-    this.elicitationForm = elicitationFormAdvertised(params.capabilities);
+    this.forms.advertise(params.capabilities);
     const info: VersionedInfo = {
       name: AGENT_NAME,
       version: this.services.versions.host,
@@ -454,14 +402,15 @@ export class AcpAgent {
     return { title: renamed.name };
   }
 
-  private async cancel(params: CancelSessionNotification): Promise<void> {
+  private async cancel(params: { readonly sessionId: string }): Promise<void> {
     const session_id = params.sessionId;
     try {
       await this.services.sessions.cancel(session_id);
     } catch (cause) {
-      this.services.log.warn(
-        this.t("[acp] 取消会话「{session_id}」失败：{why}", { session_id, why: describe(cause) }),
-      );
+      this.warn("[acp] 取消会话「{session_id}」失败：{why}", {
+        session_id,
+        why: describe(cause),
+      });
     }
   }
 
@@ -495,7 +444,7 @@ export class AcpAgent {
     alive = !stream.ended;
     if (!alive) throw attachFailure(session_id, outcome, this.t);
 
-    this.reportChildren(session_id);
+    this.subagents.reportChildren(session_id);
   }
 
   private async sendStateBeforeReply(): Promise<void> {
@@ -506,12 +455,10 @@ export class AcpAgent {
     try {
       await this.services.sessions.close(session_id);
     } catch (cause) {
-      this.services.log.warn(
-        this.t("[acp] 关闭会话「{session_id}」（它从未挂上过）失败：{why}", {
-          session_id,
-          why: describe(cause),
-        }),
-      );
+      this.warn("[acp] 关闭会话「{session_id}」（它从未挂上过）失败：{why}", {
+        session_id,
+        why: describe(cause),
+      });
     }
   }
 
@@ -520,17 +467,17 @@ export class AcpAgent {
 
     if (attached !== undefined && attached.ended) this.streams.delete(session_id);
     this.forgetSession(session_id);
-    this.services.log.warn(
-      end.kind === "completed"
-        ? this.t(
-            "[acp] 会话「{session_id}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
-            { session_id },
-          )
-        : this.t("[acp] 会话「{session_id}」的更新流断了（出错）：{why}", {
-            session_id,
-            why: describe(end.cause),
-          }),
-    );
+    if (end.kind === "completed") {
+      this.warn(
+        "[acp] 会话「{session_id}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
+        { session_id },
+      );
+    } else {
+      this.warn("[acp] 会话「{session_id}」的更新流断了（出错）：{why}", {
+        session_id,
+        why: describe(end.cause),
+      });
+    }
     if (!alive) return;
     this.forward({
       session_id,
@@ -547,14 +494,14 @@ export class AcpAgent {
   }
 
   private forgetSession(session_id: string): void {
-    this.formAsks.forget(session_id);
+    this.forms.forgetSession(session_id);
     this.toolCallStates.forget(session_id);
     this.terminals.forget(session_id);
     this.sessionInfos.forget(session_id);
     this.configOptionStates.forget(session_id);
     this.usage.forget(session_id);
 
-    this.subagents.forgetParent(session_id);
+    this.subagents.forgetSession(session_id);
 
     this.heldFrames.release(session_id);
   }
@@ -598,9 +545,9 @@ export class AcpAgent {
 
       if (session_id !== undefined) await this.announceUsage(client, session_id, frame);
     } catch (cause) {
-      this.services.log.warn(this.t("[acp] 发送更新失败：{why}", { why: describe(cause) }));
+      this.warn("[acp] 发送更新失败：{why}", { why: describe(cause) });
     }
-    this.routeForms(client, frame);
+    this.forms.routeForms(client, frame);
   }
 
   private async announceUsage(
@@ -621,69 +568,6 @@ export class AcpAgent {
     const facts = this.configOptionStates.factsOf(session_id);
     if (facts === undefined || facts.model_id === null) return undefined;
     return contextWindowOf(facts.model_id, this.services.text_models());
-  }
-
-  private rowChanged(change: RowChange): void {
-    if (change.row === null) {
-      const parentId = this.subagents.parentOf(change.session_id);
-      if (parentId === undefined || !this.streams.has(parentId)) return;
-      this.subagents.forgetChild(change.session_id);
-      this.forward({ session_id: parentId, update: subagentGoneOf(change.session_id) });
-      return;
-    }
-    const parentId = change.row.lineage;
-    if (parentId === null || !this.streams.has(parentId)) return;
-    this.reportChild(parentId, change.session_id);
-  }
-
-  private reportChildren(parentId: string): void {
-    this.sending = this.sending.then(async () => {
-      try {
-        if (!this.streams.has(parentId)) return;
-        for (const view of await this.services.sessions.listViews()) {
-          if (view.lineage === parentId) await this.sendSubagent(parentId, view);
-        }
-      } catch (cause) {
-        this.services.log.warn(
-          this.t("[acp] 上报「{parentId}」的子会话失败：{why}", {
-            parentId,
-            why: describe(cause),
-          }),
-        );
-      }
-    });
-  }
-
-  private reportChild(parentId: string, childId: string): void {
-    this.sending = this.sending.then(async () => {
-      try {
-        if (!this.streams.has(parentId)) return;
-        await this.sendSubagent(parentId, await this.services.sessions.viewOf(childId));
-      } catch (cause) {
-        if (cause instanceof HostError && cause.category === "not-found") {
-          if (this.subagents.parentOf(childId) === undefined) return;
-          this.subagents.forgetChild(childId);
-          this.forward({ session_id: parentId, update: subagentGoneOf(childId) });
-          return;
-        }
-        this.services.log.warn(
-          this.t("未能上报会话的子会话「{childId}」（父会话「{parentId}」）：{why}", {
-            childId,
-            parentId,
-            why: describe(cause),
-          }),
-        );
-      }
-    });
-  }
-
-  private async sendSubagent(parentId: string, view: SessionView): Promise<void> {
-    const cwd = (await this.services.workspaces.list()).find(
-      (one) => one.id === view.workspace_id,
-    )?.cwd;
-    const update: AcpSubagentUpdate = subagentUpdateOf(view, cwd);
-    if (!this.subagents.advance(parentId, update)) return;
-    this.forward({ session_id: parentId, update });
   }
 
   private tornDown(session_id: string | undefined): boolean {
@@ -724,9 +608,8 @@ export class AcpAgent {
   }
 
   private keeps(session_id: string, notification: UpdateSessionNotification): boolean {
-    const update = (notification as { update?: unknown }).update;
-    if (typeof update !== "object" || update === null) return true;
-    const record = update as Record<string, unknown>;
+    const record = recordOf((notification as { update?: unknown }).update);
+    if (record === undefined) return true;
     if (record["sessionUpdate"] === "session_info_update") {
       const title = record["title"];
       const updatedAt = record["updatedAt"];
@@ -750,243 +633,16 @@ export class AcpAgent {
     } catch (cause) {
       const deleted = cause instanceof HostError && cause.category === "not-found";
       if (!deleted) {
-        this.services.log.warn(
-          this.t("[acp] 读取素材「{asset_id}」的字节失败：{why}", {
-            asset_id,
-            why: describe(cause),
-          }),
-        );
+        this.warn("[acp] 读取素材「{asset_id}」的字节失败：{why}", {
+          asset_id,
+          why: describe(cause),
+        });
       }
       return undefined;
     }
   }
 
-  private routeForms(client: AgentConnection["client"], frame: unknown): void {
-    const shown = formFrameOf(frame);
-    if (shown.kind === "other") return;
-    if (shown.kind === "broken") {
-      this.services.log.warn(
-        this.t("[acp] 无法从一次更新中读出表单：{why}", { why: this.t(shown.why) }),
-      );
-      return;
-    }
-    this.formAsks.retain(
-      shown.session_id,
-      shown.forms.map((form) => form.id),
-    );
-    for (const form of shown.forms) {
-      const controller = this.formAsks.claim(shown.session_id, form.id);
-
-      if (controller === undefined) continue;
-      this.askForm(client, form, controller);
-    }
+  private warn(text: string, params?: Record<string, string | number>): void {
+    this.services.log.warn(this.t(text, params));
   }
-
-  private askForm(
-    client: AgentConnection["client"],
-    form: FormRequest,
-    controller: AbortController,
-  ): void {
-    const route = formRouteOf(form, this.elicitationForm, this.t);
-    if (route.kind === "cancel") {
-      this.services.log.warn(
-        this.t("[acp] 客户端的请求表单「{form_id}」按取消处理：{why}", {
-          form_id: form.id,
-          why: route.reason,
-        }),
-      );
-      this.track(this.answerForm(form.id, { action: "cancel" }));
-      return;
-    }
-    this.track(
-      client
-        .request(methods.client.elicitation.create, route.params, {
-          cancellationSignal: controller.signal,
-          stopWaitingOnCancel: true,
-        })
-        .then(
-          (response) => {
-            const answer = formAnswerOf(response);
-            if (answer === undefined) {
-              this.services.log.warn(
-                this.t("[acp] 表单「{form_id}」的答复里有一个无法交还宿主的取值", {
-                  form_id: form.id,
-                }),
-              );
-              this.track(this.answerForm(form.id, { action: "cancel" }));
-              return;
-            }
-            this.track(this.answerForm(form.id, answer));
-          },
-          (cause: unknown) => {
-            if (controller.signal.aborted) return;
-            this.services.log.warn(
-              this.t("[acp] 向客户端请求表单「{form_id}」失败：{why}", {
-                form_id: form.id,
-                why: describe(cause),
-              }),
-            );
-            this.track(this.answerForm(form.id, { action: "cancel" }));
-          },
-        ),
-    );
-  }
-
-  private async answerForm(form_id: string, answer: FormAnswer): Promise<void> {
-    try {
-      await this.services.forms.answer(form_id, answer);
-    } catch (cause) {
-      this.services.log.warn(
-        this.t("[acp] 答复表单「{form_id}」失败：{why}", { form_id, why: describe(cause) }),
-      );
-    }
-  }
-}
-
-async function translated(
-  frame: unknown,
-  bytesOf: AssetBytesOf,
-  t: Translator,
-  log: Log,
-  terminals: AsyncTerminals,
-): Promise<UpdateSessionNotification[]> {
-  const update = updateIn(frame);
-  if (update === undefined) return [acpFrameOf(frame)];
-  const session_id = sessionIdIn(frame, "session_id");
-  let folded: AcpUpdate[] | undefined;
-  try {
-    folded = await acpFrameUpdatesOf(
-      update,
-      bytesOf,
-      t,
-      log,
-      session_id === undefined ? undefined : { session_id, terminals },
-    );
-  } catch (cause) {
-    log.warn(t("[acp] 翻译一次更新失败：{why}", { why: describe(cause) }));
-    return [acpFrameOf(frame)];
-  }
-
-  if (folded === undefined) return [];
-
-  return folded.map((one) => acpFrameOf(frame, one));
-}
-
-// 帧在宿主侧是 { session_id, update }，发给 ACP 客户端时字段名要回到协议规定的 sessionId
-function acpFrameOf(frame: unknown, update?: AcpUpdate): UpdateSessionNotification {
-  const record = frame as Record<string, unknown>;
-  return {
-    sessionId: record["session_id"],
-    update: update ?? record["update"],
-  } as unknown as UpdateSessionNotification;
-}
-
-function refuseUnsupportedInputs(
-  params: {
-    readonly mcpServers?: readonly unknown[] | null;
-    readonly additionalDirectories?: readonly unknown[] | null;
-  },
-  what: "create" | "resume",
-  t: Translator,
-): void {
-  const which = what === "create" ? t("创建会话") : t("继续会话");
-  const servers = params.mcpServers ?? [];
-  if (servers.length > 0) {
-    throw invalidParams(
-      t("无法{what}：本宿主不连接任何 MCP 服务器，无法接受传入的 {count} 个", {
-        what: which,
-        count: servers.length,
-      }),
-    );
-  }
-  const dirs = params.additionalDirectories ?? [];
-  if (dirs.length > 0) {
-    throw invalidParams(
-      t(
-        "无法{what}：本宿主没有额外的工作区根目录，一个会话只属于它创建时所在的那个目录（传入的是 {count} 个 additionalDirectories）",
-        { what: which, count: dirs.length },
-      ),
-    );
-  }
-}
-
-async function systemPromptTextOf(
-  system_prompt: unknown,
-  what: "create" | "resume",
-  t: Translator,
-): Promise<string | undefined> {
-  const which = what === "create" ? t("创建会话") : t("继续会话");
-  if (system_prompt === undefined || system_prompt === null) return undefined;
-  if (typeof system_prompt !== "object" || Array.isArray(system_prompt)) {
-    throw invalidParams(t("无法{what}：system_prompt 必须是对象", { what: which }));
-  }
-  const { mode, content } = system_prompt as { mode?: unknown; content?: unknown };
-  if (mode !== "append") {
-    throw invalidParams(
-      t("无法{what}：本 agent 只接受「append」模式的 system_prompt，不接受 {mode}", {
-        what: which,
-        mode: JSON.stringify(mode),
-      }),
-    );
-  }
-  if (!Array.isArray(content) || content.length === 0) {
-    throw invalidParams(
-      t("无法{what}：system_prompt.content 是空的，它至少需要一个文本块", { what: which }),
-    );
-  }
-  for (const block of content) {
-    const type =
-      typeof block === "object" && block !== null ? (block as { type?: unknown }).type : undefined;
-    if (type !== "text") {
-      throw invalidParams(
-        t("无法{what}：本 agent 的 system_prompt.content 只接受文本块，不接受 {kind}", {
-          what: which,
-          kind: JSON.stringify(type),
-        }),
-      );
-    }
-  }
-  const folded = await promptText(
-    content,
-    () => {
-      throw invalidParams(
-        t("无法{what}：本 agent 的 system_prompt.content 只接受文本块", { what: which }),
-      );
-    },
-    t,
-  );
-
-  if (typeof folded !== "string") {
-    throw invalidParams(t("无法{what}：system_prompt.content 没有归并成单一文本", { what: which }));
-  }
-  return folded;
-}
-
-function updateIn(frame: unknown): unknown {
-  if (typeof frame !== "object" || frame === null) return undefined;
-  return (frame as Record<string, unknown>)["update"];
-}
-
-function attachFailure(
-  session_id: string,
-  outcome: StreamOutcome | undefined,
-  t: Translator,
-): unknown {
-  const why = outcome?.kind === "lost" ? describe(outcome.cause) : t("它在输出任何数据前已关闭");
-  return new Error(t("无法连接会话「{session_id}」的更新流：{why}", { session_id, why }));
-}
-
-function failureOf(cause: unknown, params: unknown): RequestError {
-  if (cause instanceof RequestError) return cause;
-  if (!(cause instanceof HostError)) {
-    return failureOfCategory(undefined, describe(cause), undefined);
-  }
-  const session_id = sessionIdIn(params, "sessionId") ?? sessionIdIn(cause.details, "session_id");
-  return failureOfCategory(cause.code, cause.message, session_id);
-}
-
-function sessionIdIn(value: unknown, key: "sessionId" | "session_id"): string | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const session_id = (value as Record<string, unknown>)[key];
-  return typeof session_id === "string" && session_id !== "" ? session_id : undefined;
 }
