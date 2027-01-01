@@ -30,7 +30,7 @@ export class Workspace {
         await source.discover(row.cwd);
       } catch (cause) {
         this.app.log.warn(
-          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
+          this.app.translator.t('Source "{source}" failed to discover "{cwd}": {why}; skipped', {
             source: source.id,
             cwd: row.cwd,
             why: describe(cause),
@@ -51,7 +51,7 @@ export class Workspace {
       throw workspaceMissing(
         this.id,
         this.app.translator.t,
-        "无法加载项目「{workspace_id}」的能力：存储中没有该记录",
+        'Cannot load the capabilities of workspace "{workspace_id}": the store holds no such record',
       );
     }
     return assemble(this.app, {

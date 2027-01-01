@@ -62,8 +62,8 @@ export class ResponsesModel extends EndpointModel {
     if (response?.error !== undefined && response.error !== null) {
       throw new AgentError(
         "request-failed",
-        this.t("端点报告本次调用失败：{message}", {
-          message: response.error.message ?? this.t("服务方未提供原因"),
+        this.t("The endpoint reported that this call failed: {message}", {
+          message: response.error.message ?? this.t("the provider gave no reason"),
         }),
       );
     }
@@ -243,8 +243,11 @@ function readDelta(
     }
 
     case "response.failed": {
-      const message = event.response?.error?.message ?? t("服务方未提供原因");
-      throw new AgentError("stream-failed", t("端点报告本次调用失败：{message}", { message }));
+      const message = event.response?.error?.message ?? t("the provider gave no reason");
+      throw new AgentError(
+        "stream-failed",
+        t("The endpoint reported that this call failed: {message}", { message }),
+      );
     }
 
     default:
@@ -300,7 +303,7 @@ function finishReasonOf(
       default:
         throw new AgentError(
           "stream-failed",
-          t("无法识别 incomplete_details.reason「{reason}」", {
+          t('Unrecognized incomplete_details.reason "{reason}"', {
             reason: response.incomplete_details?.reason ?? "none",
           }),
         );
@@ -309,6 +312,6 @@ function finishReasonOf(
 
   throw new AgentError(
     "stream-failed",
-    t("无法识别响应中的 status「{status}」", { status: response.status ?? "none" }),
+    t('Unrecognized status "{status}" in the response', { status: response.status ?? "none" }),
   );
 }

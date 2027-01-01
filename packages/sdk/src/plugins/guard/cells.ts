@@ -31,7 +31,10 @@ export const guardDefinitionCells: RowCells = {
     if (typeof guard !== "number") {
       throw new HostError(
         "agent-thresholds-missing",
-        t("助手定义「{id}」的防护阈值必须是数字：token_thresholds.guard", { id }),
+        t(
+          'The guard threshold of agent definition "{id}" must be a number: token_thresholds.guard',
+          { id },
+        ),
         { entity: "agent", agent_id: id },
       );
     }
@@ -41,7 +44,7 @@ export const guardDefinitionCells: RowCells = {
       throw new HostError(
         "agent-thresholds-inverted",
         t(
-          "助手定义「{id}」的交接阈值是 {handoff}，防护阈值是 {guard}：交接阈值必须低于防护阈值，否则请求被拦截后才能触发交接",
+          'Agent definition "{id}" has a handoff threshold of {handoff} and a guard threshold of {guard}: the handoff threshold must be lower than the guard threshold, otherwise a handoff would only start after a request has been blocked',
           { id, handoff, guard },
         ),
         { entity: "agent", agent_id: id, handoff, guard },

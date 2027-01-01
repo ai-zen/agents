@@ -29,17 +29,23 @@ export interface ConnectionContext extends HostApiContext {
 
 export type HostRoutes = Readonly<Record<string, AnyProcedure>>;
 
-const TOKEN_REJECTED = "宿主访问令牌无效";
+const TOKEN_REJECTED = "invalid host access token";
 
 function foldFailure(shape: TRPCDefaultErrorShape, error: TRPCError, t: Translator): HostError {
   const cause = error.cause ?? error;
   if (cause instanceof HostError) return cause;
 
   if (error.code === "NOT_FOUND") {
-    return new HostError("procedure-missing", t("路由中没有该名称：{why}", { why: shape.message }));
+    return new HostError(
+      "procedure-missing",
+      t("The router has no route by that name: {why}", { why: shape.message }),
+    );
   }
   if (error.code === "BAD_REQUEST") {
-    return new HostError("input-invalid", t("本次调用的入参无效：{why}", { why: shape.message }));
+    return new HostError(
+      "input-invalid",
+      t("The input of this call is not valid: {why}", { why: shape.message }),
+    );
   }
   return internalError(cause);
 }

@@ -76,7 +76,7 @@ async function readSkill(
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
       log.warn(
-        t("无法读取技能「{file}」：{why}", {
+        t('Could not read skill "{file}": {why}', {
           file: join(dirPath, "SKILL.md"),
           why: describe(cause),
         }),
@@ -90,7 +90,7 @@ async function readSkill(
   const problems = validateSkill(id, frontmatter, t);
   for (const problem of problems) {
     log.warn(
-      t("[skills] {id}：{field} — {why}", { id, field: problem.field, why: problem.message }),
+      t("[skills] {id}: {field} — {why}", { id, field: problem.field, why: problem.message }),
     );
   }
   const name = frontmatter.name;
@@ -183,19 +183,19 @@ function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator)
 
   const name = frontmatter.name ?? "";
   if (name === "") {
-    problems.push({ field: "name", message: t("必须提供且不得为空") });
+    problems.push({ field: "name", message: t("Must be present and non-empty") });
   } else {
     if (name.length > SKILL_NAME_MAX_CHARS) {
       problems.push({
         field: "name",
-        message: t("超过 64 个字符（当前 {count} 个）", { count: name.length }),
+        message: t("Exceeds 64 characters (currently {count})", { count: name.length }),
       });
     }
     if (!VALID_NAME_RE.test(name)) {
       problems.push({
         field: "name",
         message: t(
-          "「{name}」无效：只允许小写字母、数字与连字符，且连字符不得位于开头、结尾，也不得连续出现",
+          '"{name}" is not valid: only lowercase letters, digits and hyphens are allowed, and it must not start, end or contain consecutive hyphens',
           { name },
         ),
       });
@@ -203,18 +203,18 @@ function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator)
     if (name !== id) {
       problems.push({
         field: "name",
-        message: t("「{name}」与目录名「{id}」不一致", { name, id }),
+        message: t('"{name}" does not match the directory name "{id}"', { name, id }),
       });
     }
   }
 
   const description = frontmatter.description ?? "";
   if (description === "") {
-    problems.push({ field: "description", message: t("必须提供且不得为空") });
+    problems.push({ field: "description", message: t("Must be present and non-empty") });
   } else if (description.length > SKILL_DESCRIPTION_MAX_CHARS) {
     problems.push({
       field: "description",
-      message: t("超过 1024 个字符（当前 {count} 个）", { count: description.length }),
+      message: t("Exceeds 1024 characters (currently {count})", { count: description.length }),
     });
   }
 
@@ -222,7 +222,7 @@ function validateSkill(id: string, frontmatter: SkillFrontmatter, t: Translator)
   if (compatibility !== undefined && compatibility.length > SKILL_COMPATIBILITY_MAX_CHARS) {
     problems.push({
       field: "compatibility",
-      message: t("超过 500 个字符（当前 {count} 个）", { count: compatibility.length }),
+      message: t("Exceeds 500 characters (currently {count})", { count: compatibility.length }),
     });
   }
 

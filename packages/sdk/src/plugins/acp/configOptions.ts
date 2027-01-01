@@ -78,7 +78,7 @@ function modelOptionOf(
   return {
     type: "select",
     configId: MODEL_CONFIG_ID,
-    name: t("模型"),
+    name: t("Model"),
     category: "model",
     currentValue: current,
     options,
@@ -94,8 +94,8 @@ function thinkingOptionOf(
   const options: { value: string; name: string; description?: string }[] = [
     {
       value: DEFAULT_THINKING_VALUE,
-      name: t("模型默认"),
-      description: t("采用模型自带默认值设定的思考强度"),
+      name: t("Model default"),
+      description: t("Use the reasoning level the model's own defaults set"),
     },
   ];
   const current = facts.reasoning_level ?? DEFAULT_THINKING_VALUE;
@@ -107,7 +107,7 @@ function thinkingOptionOf(
   return {
     type: "select",
     configId: THINKING_CONFIG_ID,
-    name: t("思考强度"),
+    name: t("Thinking"),
     category: "thought_level",
     currentValue: current,
     options,
@@ -135,7 +135,7 @@ export function configChoiceOf(
   const configId = request.configId;
   if (configId !== MODEL_CONFIG_ID && configId !== THINKING_CONFIG_ID) {
     throw invalidParams(
-      t("未知的配置项 {configId}：本 agent 只有「{model}」与「{thinking}」", {
+      t('Unknown config option {configId}: this agent has "{model}" and "{thinking}"', {
         configId: JSON.stringify(configId),
         model: MODEL_CONFIG_ID,
         thinking: THINKING_CONFIG_ID,
@@ -144,15 +144,22 @@ export function configChoiceOf(
   }
   if (request.type !== "id") {
     throw invalidParams(
-      t('无法设置配置项「{configId}」：本 agent 只接受 {"type":"id"} 形式的值，不接受 {kind}', {
-        configId,
-        kind: JSON.stringify(request.type),
-      }),
+      t(
+        'Cannot set config option "{configId}": this agent takes {"type":"id"} values only, not {kind}',
+        {
+          configId,
+          kind: JSON.stringify(request.type),
+        },
+      ),
     );
   }
   const id = request.value;
   if (typeof id !== "string" || id === "") {
-    throw invalidParams(t("无法设置配置项「{configId}」：值必须是一个非空的取值 id", { configId }));
+    throw invalidParams(
+      t('Cannot set config option "{configId}": the value has to be a non-empty value id', {
+        configId,
+      }),
+    );
   }
   if (configId === MODEL_CONFIG_ID) return { model_id: id };
   return { reasoning_level: id === DEFAULT_THINKING_VALUE ? null : id };

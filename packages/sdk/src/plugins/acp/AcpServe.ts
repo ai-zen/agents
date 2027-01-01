@@ -52,7 +52,7 @@ export class AcpServe {
       throw new HostError(
         "acp-connection-taken",
         this.app.translator.t(
-          "该 App 上已存在名为「{connection_id}」的 ACP 连接：请更换连接 id 后重试",
+          'An ACP connection named "{connection_id}" already exists on this App: pick another connection id and try again',
           { connection_id },
         ),
       );
@@ -73,7 +73,7 @@ export class AcpServe {
       throw new HostError(
         "acp-connection-missing",
         this.app.translator.t(
-          "该 App 上没有名为「{connection_id}」的 ACP 连接：该连接可能已结束，或 acp.attach 尚未加载",
+          'This App has no ACP connection named "{connection_id}": the connection may have ended, or acp.attach has not been loaded yet',
           { connection_id },
         ),
       );

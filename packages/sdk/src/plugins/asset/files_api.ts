@@ -43,7 +43,10 @@ export async function uploadFile(
     return {
       ok: false,
       status: undefined,
-      message: t("无法上传到「{url}」：无法连接端点（{why}）", { url, why: describe(cause) }),
+      message: t('Could not upload to "{url}": cannot reach the endpoint ({why})', {
+        url,
+        why: describe(cause),
+      }),
     };
   }
   if (!response.ok) {
@@ -54,12 +57,12 @@ export async function uploadFile(
       status: response.status,
       message:
         body === ""
-          ? t("无法上传到「{url}」：端点返回 HTTP {status} {text}", {
+          ? t('Could not upload to "{url}": the endpoint answered HTTP {status} {text}', {
               url,
               status: response.status,
               text: response.statusText,
             })
-          : t("无法上传到「{url}」：端点返回 HTTP {status} {text}：{body}", {
+          : t('Could not upload to "{url}": the endpoint answered HTTP {status} {text}: {body}', {
               url,
               status: response.status,
               text: response.statusText,
@@ -74,10 +77,13 @@ export async function uploadFile(
     return {
       ok: false,
       status: response.status,
-      message: t("无法从「{url}」的响应中读取 file id：响应内容为「{body}」", {
-        url,
-        body: clipText(text, undefined, true),
-      }),
+      message: t(
+        'Could not read a file id from the response of "{url}": the response body was "{body}"',
+        {
+          url,
+          body: clipText(text, undefined, true),
+        },
+      ),
     };
   }
   return { ok: true, fileId: found[1] as string };

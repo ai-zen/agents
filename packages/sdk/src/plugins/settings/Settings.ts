@@ -131,7 +131,7 @@ export class Settings extends SettingsReads {
         throw new HostError(
           "input-invalid",
           this.translatorAt({})(
-            "写入项目层级的设置需要提供 `workspace_id`：缺少该参数无法确定要修改哪一个 `settings.json`",
+            "Writing a project-level setting needs `workspace_id`: without it there is no way to tell which `settings.json` to change",
           ),
           { entity: "setting", settingKey: key, field: "workspace_id" },
         );
@@ -175,7 +175,7 @@ export class Settings extends SettingsReads {
       if (refs.agents.list().some((definition) => definition.id === value)) return;
       throw new HostError(
         "default-agent-missing",
-        t("数据根上没有助手定义「{id}」（agents/{id}.json）", { id: value }),
+        t('The data root has no agent definition "{id}" (agents/{id}.json)', { id: value }),
         { entity: "agent", agent_id: value },
       );
     }
@@ -184,7 +184,7 @@ export class Settings extends SettingsReads {
       if (hasId(listImageModels(refs), value)) return;
       throw new HostError(
         "default-image-model-missing",
-        t("配置中没有 id 为「{id}」的图片模型", { id: value }),
+        t('The configuration has no image model with id "{id}"', { id: value }),
         {
           entity: "imageModel",
           image_model_id: value,
@@ -196,7 +196,7 @@ export class Settings extends SettingsReads {
       if (hasId(listModels(refs), value)) return;
       throw new HostError(
         "default-model-missing",
-        t("配置中没有 id 为「{id}」的模型", { id: value }),
+        t('The configuration has no model with id "{id}"', { id: value }),
         {
           entity: "model",
           model_id: value,
@@ -215,9 +215,12 @@ export class Settings extends SettingsReads {
     if (cwd === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.translatorAt({})("无法读取项目「{workspace_id}」的设置：存储中没有该记录", {
-          workspace_id,
-        }),
+        this.translatorAt({})(
+          'Cannot read the settings of workspace "{workspace_id}": the store holds no such record',
+          {
+            workspace_id,
+          },
+        ),
         { entity: "workspace", workspace_id },
       );
     }
@@ -280,7 +283,7 @@ export class Settings extends SettingsReads {
     const t = this.translatorAt({});
     throw new HostError(
       "input-invalid",
-      t("设置「{key}」不接受值 {value}：该字段{requirement}", {
+      t('Setting "{key}" does not accept the value {value}: the field{requirement}', {
         key,
         value: shown(value),
         requirement: requirementOf(entry, t),

@@ -93,9 +93,12 @@ export class Workspaces {
     if (stat === undefined || !stat.isDirectory()) {
       throw new HostError(
         "cwd-not-directory",
-        this.app.translator.t("无法创建项目：提供的路径「{path}」不是现有目录", {
-          path: absolute,
-        }),
+        this.app.translator.t(
+          'Cannot create a workspace: the path given, "{path}", is not an existing directory',
+          {
+            path: absolute,
+          },
+        ),
         { field: "cwd", value: cwd },
       );
     }
@@ -123,7 +126,7 @@ export class Workspaces {
       throw workspaceMissing(
         id,
         this.app.translator.t,
-        "无法重命名项目「{workspace_id}」：存储中没有该记录",
+        'Cannot rename workspace "{workspace_id}": the store holds no such record',
       );
     }
     const next: WorkspaceRow = { ...row, name };
@@ -138,7 +141,7 @@ export class Workspaces {
       throw workspaceMissing(
         id,
         this.app.translator.t,
-        "无法打开项目「{workspace_id}」：存储中没有该记录",
+        'Cannot open workspace "{workspace_id}": the store holds no such record',
       );
     }
     const raced = this.live.get(id);
@@ -191,7 +194,7 @@ export class Workspaces {
       throw workspaceMissing(
         workspace_id,
         this.app.translator.t,
-        "未找到项目「{workspace_id}」：存储中没有该记录",
+        'No workspace "{workspace_id}" was found: the store holds no such record',
       );
     }
 
@@ -209,7 +212,10 @@ export class Workspaces {
     if (info === null || !info.isDirectory()) {
       throw new HostError(
         "workspace-cwd-missing",
-        this.app.translator.t("项目「{workspace_id}」的目录「{cwd}」不存在", { workspace_id, cwd }),
+        this.app.translator.t(
+          'The directory "{cwd}" of workspace "{workspace_id}" does not exist',
+          { workspace_id, cwd },
+        ),
         {
           entity: "workspace",
           workspace_id,
@@ -226,7 +232,7 @@ export class Workspaces {
           this.mentionCache.set(workspace_id, { cwd, scannedAt: this.app.clock.now(), files });
           const took = this.app.clock.now() - startedAt;
           logIfSlow(this.app.log, took, () =>
-            this.app.translator.t("扫描工作区文件耗时 {ms} ms（{count} 个）", {
+            this.app.translator.t("Scanning workspace files took {ms} ms ({count} files)", {
               ms: took,
               count: files.length,
             }),
@@ -248,7 +254,7 @@ export class Workspaces {
       throw workspaceMissing(
         workspace_id,
         this.app.translator.t,
-        "无法重新加载项目「{workspace_id}」：存储中没有该记录",
+        'Cannot reload workspace "{workspace_id}": the store holds no such record',
       );
     }
     const cwd = row.cwd;
@@ -283,7 +289,7 @@ export class Workspaces {
 
     const took = this.app.clock.now() - startedAt;
     logIfSlow(this.app.log, took, () =>
-      this.app.translator.t("重新加载工作区「{workspace_id}」耗时 {ms} ms", {
+      this.app.translator.t('Reloading workspace "{workspace_id}" took {ms} ms', {
         workspace_id,
         ms: took,
       }),
@@ -350,7 +356,7 @@ export class Workspaces {
       } catch (cause) {
         failed.add(source.id);
         this.app.log.warn(
-          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
+          this.app.translator.t('Source "{source}" failed to discover "{cwd}": {why}; skipped', {
             source: source.id,
             cwd,
             why: describe(cause),
@@ -421,11 +427,14 @@ function readingsOf(
       listed = source.candidates({ cwd, model: COUNTING_DECLARATION });
     } catch (cause) {
       app.log.warn(
-        app.translator.t("来源「{source}」未能报出「{cwd}」的候选：{why}；已跳过", {
-          source: source.id,
-          cwd,
-          why: describe(cause),
-        }),
+        app.translator.t(
+          'Source "{source}" failed to report its candidates for "{cwd}": {why}; skipped',
+          {
+            source: source.id,
+            cwd,
+            why: describe(cause),
+          },
+        ),
       );
       sources.push({ id: source.id, counts: emptyCounts(), failed: true });
       continue;
@@ -460,7 +469,7 @@ async function rereadStage(
   } catch (cause) {
     const reason = describe(cause);
     log.warn(
-      t("重新读取「{stage}」失败：{why}；这个项目继续使用上一次的那一份", {
+      t('Reloading "{stage}" failed: {why}; this project keeps running on the previous one', {
         stage,
         why: reason,
       }),

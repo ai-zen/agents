@@ -170,7 +170,7 @@ export class Agents {
       throw new HostError(
         "agent-id-mismatch",
         this.app.translator.t(
-          "定义中的 id 为「{given}」，但文件名为「{id}」：文件内的 id 必须与文件名一致",
+          'The id inside the definition is "{given}" while the file name is "{id}": the id in the file must match the file name',
           { given: String(document.id), id },
         ),
         { entity: "agent", agent_id: id },
@@ -210,7 +210,10 @@ export class Agents {
     if (this.document(id) !== undefined) {
       throw new HostError(
         "agent-exists",
-        this.app.translator.t("已存在 id 为「{id}」的助手定义：如需修改，请使用 update", { id }),
+        this.app.translator.t(
+          'An agent definition with id "{id}" already exists: use update to change it',
+          { id },
+        ),
         { entity: "agent", agent_id: id },
       );
     }
@@ -331,7 +334,7 @@ function assertSystemMessage(document: Record<string, unknown>, id: string, t: T
     throw new HostError(
       "agent-system-message-missing",
       t(
-        "助手定义「{id}」的模板中至少需要一条 role 为 system 的消息：缺少该消息时，定义没有系统提示词",
+        'The template of agent definition "{id}" needs at least one message whose role is system: without it the definition has no system prompt',
         { id },
       ),
       { entity: "agent", agent_id: id },
@@ -354,7 +357,7 @@ function assertPermissions(document: Record<string, unknown>, id: string, t: Tra
       throw new HostError(
         "agent-permission-ambiguous",
         t(
-          "助手定义「{id}」的 {dimension} 权限只能填写 { allow: [...] } 或 { deny: [...] } 其中之一：两者不能同时给出，也不能都不给出",
+          'The {dimension} permission of agent definition "{id}" must be either { allow: [...] } or { deny: [...] }: never both and never neither',
           { id, dimension },
         ),
         { entity: "agent", agent_id: id, dimension },
@@ -365,7 +368,10 @@ function assertPermissions(document: Record<string, unknown>, id: string, t: Tra
     if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) {
       throw new HostError(
         "agent-permission-names",
-        t("助手定义「{id}」的 {dimension} 权限必须是名称列表（字符串数组）", { id, dimension }),
+        t(
+          'The {dimension} permission of agent definition "{id}" must be a list of names (an array of strings)',
+          { id, dimension },
+        ),
         { entity: "agent", agent_id: id, dimension },
       );
     }
@@ -381,7 +387,7 @@ function assertModelParams(document: Record<string, unknown>, id: string, t: Tra
   ) {
     throw new HostError(
       "agent-model-params-invalid",
-      t("助手定义「{id}」的 model_params 必须是对象", { id }),
+      t('The model_params of agent definition "{id}" must be an object', { id }),
       { entity: "agent", agent_id: id, field: "model_params" },
     );
   }
@@ -392,7 +398,7 @@ function assertModelParams(document: Record<string, unknown>, id: string, t: Tra
     throw new HostError(
       "agent-model-params-invalid",
       t(
-        "助手定义「{id}」的 model_params.reasoning_level 必须是 {levels} 之一，实际写入的是 {wrote}",
+        'The model_params.reasoning_level of agent definition "{id}" must be one of {levels}; it was written as {wrote}',
         {
           id,
           levels: REASONING_LEVELS.join("、"),
@@ -419,7 +425,7 @@ function assertModelExists(
   if (model_id !== undefined && !listModels(app).some((row) => textOf(row.id) === model_id)) {
     throw new HostError(
       "agent-model-missing",
-      t("配置中没有 id 为「{model_id}」的模型", { model_id }),
+      t('The configuration has no model with id "{model_id}"', { model_id }),
       {
         entity: "model",
         model_id,
@@ -466,7 +472,7 @@ function assertAgentId(raw: unknown, t: Translator): string {
   throw new HostError(
     "agent-id-invalid",
     t(
-      "「{id}」不能作为助手定义 id：id 同时用作文件名（agents/<id>.json），只能包含字母、数字、点、下划线和连字符，且不能以点、下划线或连字符开头",
+      '"{id}" cannot be used as an agent definition id: the id is also the file name (agents/<id>.json), so it may contain only letters, digits, dots, underscores and hyphens, and it must not start with a dot, an underscore or a hyphen',
       { id: String(raw ?? "") },
     ),
     { entity: "agent", agent_id: raw },
@@ -476,7 +482,9 @@ function assertAgentId(raw: unknown, t: Translator): string {
 function agentMissing(id: string, t: Translator): HostError {
   return new HostError(
     "agent-missing",
-    t("数据根上没有 id 为「{id}」的助手定义：agents/{id}.json 不存在", { id }),
+    t('The data root has no agent definition with id "{id}": agents/{id}.json does not exist', {
+      id,
+    }),
     { entity: "agent", agent_id: id },
   );
 }
@@ -484,7 +492,10 @@ function agentMissing(id: string, t: Translator): HostError {
 function agentNotInCatalog(id: string, t: Translator): HostError {
   return new HostError(
     "agent-not-in-catalog",
-    t("「{id}」不是当前版本出厂内置的助手定义：没有可恢复的出厂定义", { id }),
+    t(
+      '"{id}" is not an agent definition built into this version: there is no factory definition to restore',
+      { id },
+    ),
     { entity: "agent", agent_id: id },
   );
 }
@@ -493,7 +504,7 @@ function agentIdImmutable(id: string, next: unknown, t: Translator): HostError {
   return new HostError(
     "agent-id-immutable",
     t(
-      "助手定义「{id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用",
+      'The id of agent definition "{id}" cannot be changed: the defaults, session rows and the permission lists of other definitions all refer to it by id, so renaming it would change those references too',
       { id },
     ),
     { entity: "agent", agent_id: id, nextId: next },

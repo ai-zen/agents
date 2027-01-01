@@ -54,7 +54,7 @@ function readText(file: string, log: Log, t: Translator): string {
     return readFileSync(file, "utf-8");
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code !== "ENOENT") {
-      log.warn(t("无法读取记忆文件「{file}」：{why}", { file, why: describe(cause) }));
+      log.warn(t('Could not read the memory file "{file}": {why}', { file, why: describe(cause) }));
     }
     return "";
   }

@@ -57,16 +57,19 @@ export async function ensureHost(paths: Paths, options?: EnsureHostOptions): Pro
   if (first.kind === "ready") return first.at;
 
   log?.(
-    t("宿主请求按磁盘上记录的版本更换后重启（退出码 {code}），将重新启动：数据根「{dataRoot}」", {
-      code: String(UPGRADE_EXIT_CODE),
-      dataRoot: paths.dataRoot,
-    }),
+    t(
+      'The host asked to be replaced by the version pinned on disk (exit code {code}); starting it again: data root "{dataRoot}"',
+      {
+        code: String(UPGRADE_EXIT_CODE),
+        dataRoot: paths.dataRoot,
+      },
+    ),
   );
   const second = await launchOnce(paths, options);
   if (second.kind === "ready") return second.at;
   throw new Error(
     t(
-      "无法启动宿主：数据根「{dataRoot}」上新拉起的宿主再次请求更换版本（退出码 {code}），但未生成「{hostFile}」；其输出见「{spawnLog}」",
+      'Cannot start the host: the host launched under the data root "{dataRoot}" asked to switch versions again (exit code {code}) but never wrote "{hostFile}"; its output is in "{spawnLog}"',
       {
         dataRoot: paths.dataRoot,
         code: String(UPGRADE_EXIT_CODE),
@@ -121,7 +124,7 @@ async function startHost(paths: Paths, options: EnsureHostOptions): Promise<Chil
   const plan = launchPlan(paths, options);
   const output = hostLogFile(paths);
   options.log?.(
-    t("正在启动宿主：{command} {args}（输出位于「{output}」）", {
+    t('Starting the host: {command} {args} (output goes to "{output}")', {
       command: plan.command,
       args: plan.args.join(" "),
       output,
@@ -211,7 +214,9 @@ function launchPlan(
     return { command: "npx", args: ["-y", `${HOST_PACKAGE}@${options.range}`, ...app], via: "npx" };
   }
   throw new Error(
-    (options.t ?? passThrough)("无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）"),
+    (options.t ?? passThrough)(
+      "Cannot start the host: no host entry was given and no host version range either",
+    ),
   );
 }
 
@@ -237,7 +242,7 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
   const directory = dirname(paths.hostFile);
 
   mkdirSync(directory, { recursive: true });
-  log?.(t("等待宿主生成「{file}」", { file: paths.hostFile }));
+  log?.(t('Waiting for the host to write "{file}"', { file: paths.hostFile }));
 
   const wakeup = createWakeup();
   let exited: string | undefined;
@@ -258,7 +263,7 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
 
   const watcher = watch(directory, () => wakeup.fire());
   watcher.on("error", (cause) =>
-    stop(t("监听目录「{dir}」失败：{why}", { dir: directory, why: cause.message })),
+    stop(t('watching the directory "{dir}" failed: {why}', { dir: directory, why: cause.message })),
   );
   const markerDirectory = dirname(paths.databaseFile);
   let markerWatcher: ReturnType<typeof watch> | undefined;
@@ -288,13 +293,15 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
       return;
     }
     stop(
-      t("已退出（{how}）", {
-        how: exitSignal === null ? t("退出码 {code}", { code: String(code) }) : exitSignal,
+      t("exited ({how})", {
+        how: exitSignal === null ? t("exit code {code}", { code: String(code) }) : exitSignal,
       }),
     );
   };
   child?.once("exit", onExit);
-  child?.once("error", (cause) => stop(t("宿主启动失败：{why}", { why: cause.message })));
+  child?.once("error", (cause) =>
+    stop(t("the host failed to start: {why}", { why: cause.message })),
+  );
 
   if (child !== undefined && (child.exitCode !== null || child.signalCode !== null))
     onExit(child.exitCode, child.signalCode);
@@ -323,7 +330,7 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
       if (exited !== undefined) {
         throw new Error(
           t(
-            "无法启动宿主：数据根「{dataRoot}」上的宿主在写入「{hostFile}」之前{stopped}；其输出位于「{spawnLog}」",
+            'Cannot start the host: the host under the data root "{dataRoot}" {stopped} before writing "{hostFile}"; its output is in "{spawnLog}"',
             {
               dataRoot: paths.dataRoot,
               hostFile: paths.hostFile,
@@ -337,7 +344,7 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
         if (holder !== undefined) {
           throw new Error(
             t(
-              "无法连接由 pid {pid} 持有的 App：{ms} 毫秒后仍未出现「{hostFile}」（其输出见「{spawnLog}」）",
+              'Cannot reach the app held by pid {pid}: no discovery file at "{hostFile}" after {ms}ms (see the log: {spawnLog})',
               {
                 pid: String(holder),
                 ms: String(ARRIVAL_TIMEOUT_MS),
@@ -349,7 +356,7 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
         }
         throw new Error(
           t(
-            "无法启动宿主：数据根「{dataRoot}」上的宿主在 {ms} 毫秒内没有写入「{hostFile}」；其输出位于「{spawnLog}」",
+            'Cannot start the host: the host under the data root "{dataRoot}" did not write "{hostFile}" within {ms}ms; its output is in "{spawnLog}"',
             {
               dataRoot: paths.dataRoot,
               ms: String(ARRIVAL_TIMEOUT_MS),
@@ -371,9 +378,12 @@ async function waitForHostFile(paths: Paths, wait: WaitForHost): Promise<HostFil
 
 function cancelledError(paths: Paths, t: Translator): Error {
   return new Error(
-    t("已取消启动宿主：数据根「{dataRoot}」上的启动过程被中止，宿主未启动", {
-      dataRoot: paths.dataRoot,
-    }),
+    t(
+      'Host start cancelled: the launch under the data root "{dataRoot}" was aborted and no host was started',
+      {
+        dataRoot: paths.dataRoot,
+      },
+    ),
   );
 }
 

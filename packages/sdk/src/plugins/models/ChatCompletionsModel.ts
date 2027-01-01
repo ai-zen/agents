@@ -268,7 +268,7 @@ function formatFinishReason(reason: string, t: Translator): AgentNS.FinishReason
     case "tool_calls":
       return AgentNS.FinishReason.ToolCalls;
     default:
-      throw new AgentError("stream-failed", t("无法识别 finish_reason「{reason}」", { reason }));
+      throw new AgentError("stream-failed", t('Unrecognized finish_reason "{reason}"', { reason }));
   }
 }
 

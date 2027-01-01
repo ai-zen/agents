@@ -30,17 +30,19 @@ export function createModel(
   if (id === undefined) {
     throw new HostError(
       "model-id-missing",
-      t("该模型缺少非空 id：默认项与会话行通过 id 引用模型，请提供一个 id"),
+      t(
+        "This model has no non-empty id: the defaults and session rows refer to models by id, so provide one",
+      ),
       { entity: "model" },
     );
   }
 
   const endpoint_id = endpointIdOf(model);
-  assertUserEndpoint(factory, endpoint_id, t("新增"), t);
+  assertUserEndpoint(factory, endpoint_id, t("be added"), t);
 
   const models = rowsOf(document.text_models);
   if (models.some((row) => idOf(row) === id)) {
-    throw new HostError("model-exists", t("已存在 id 为「{id}」的模型", { id }), {
+    throw new HostError("model-exists", t('A model with id "{id}" already exists', { id }), {
       entity: "model",
       model_id: id,
     });
@@ -68,9 +70,9 @@ export function updateModel(
     delete patch.id;
   }
 
-  assertUserEndpoint(factory, endpointIdOf(found), t("修改"), t);
+  assertUserEndpoint(factory, endpointIdOf(found), t("be modified"), t);
   const next = { ...found, ...patch };
-  assertUserEndpoint(factory, endpointIdOf(next), t("指向出厂端点"), t);
+  assertUserEndpoint(factory, endpointIdOf(next), t("be pointed at a factory endpoint"), t);
 
   assertTextModelWritable(document, next, t);
   return { text_models: replaceById(models, id, next) };
@@ -86,7 +88,7 @@ export function removeModel(
   const models = rowsOf(document.text_models);
   const removed = findById(models, id);
   if (removed === undefined) throw modelNotFound(id, t);
-  assertUserEndpoint(factory, endpointIdOf(removed), t("删除"), t);
+  assertUserEndpoint(factory, endpointIdOf(removed), t("be deleted"), t);
 
   const removedEndpointId = endpointIdOf(removed);
   const remaining = removeById(models, id);
@@ -118,7 +120,10 @@ export function resetModel(
   if (definition === undefined) {
     throw new HostError(
       "model-not-in-catalog",
-      t("「{id}」不是当前版本出厂内置的模型：没有可恢复的出厂定义", { id }),
+      t(
+        '"{id}" is not a model built into this version: there is no factory definition to restore',
+        { id },
+      ),
       { entity: "model", model_id: id },
     );
   }
@@ -127,7 +132,7 @@ export function resetModel(
     throw new HostError(
       "model-reset-endpoint-mismatch",
       t(
-        "模型「{id}」当前位于端点「{current}」，而出厂定义将其放在端点「{catalog}」：恢复后它会移到由代码提供的端点下",
+        'Model "{id}" is currently on endpoint "{current}", while the factory definition puts it on endpoint "{catalog}": restoring it would move it under the endpoint provided by code',
         { id, current: endpointIdOf(found) ?? "", catalog: String(definition.endpoint_id) },
       ),
       { entity: "model", model_id: id, endpoint_id: endpointIdOf(found) },
@@ -148,17 +153,23 @@ export function createImageModel(
   if (id === undefined) {
     throw new HostError(
       "image-model-id-missing",
-      t("该图片模型缺少非空 id：默认项通过 id 引用图片模型，请提供一个 id"),
+      t(
+        "This image model has no non-empty id: the defaults refer to image models by id, so provide one",
+      ),
       { entity: "imageModel" },
     );
   }
 
   const image_models = rowsOf(document.image_models);
   if (findById(image_models, id) !== undefined) {
-    throw new HostError("image-model-exists", t("已存在 id 为「{id}」的图片模型", { id }), {
-      entity: "imageModel",
-      image_model_id: id,
-    });
+    throw new HostError(
+      "image-model-exists",
+      t('An image model with id "{id}" already exists', { id }),
+      {
+        entity: "imageModel",
+        image_model_id: id,
+      },
+    );
   }
 
   const created: Record<string, unknown> = { ...model, id };
@@ -223,7 +234,10 @@ export function resetImageModel(
   if (definition === undefined) {
     throw new HostError(
       "image-model-not-in-catalog",
-      t("「{id}」不是当前版本出厂内置的图片模型：没有可恢复的出厂定义", { id }),
+      t(
+        '"{id}" is not an image model built into this version: there is no factory definition to restore',
+        { id },
+      ),
       { entity: "imageModel", image_model_id: id },
     );
   }
@@ -243,10 +257,13 @@ function assertUserEndpoint(
 
   throw new HostError(
     "model-on-catalog-endpoint",
-    t("端点「{endpoint_id}」是内置目录，其上的模型由代码提供，不能{action}", {
-      endpoint_id: String(endpoint_id),
-      action,
-    }),
+    t(
+      'Endpoint "{endpoint_id}" is a built-in catalog endpoint whose models are provided by code and cannot {action}',
+      {
+        endpoint_id: String(endpoint_id),
+        action,
+      },
+    ),
     { entity: "model", endpoint_id },
   );
 }
@@ -262,7 +279,7 @@ function assertTextModelWritable(
     if (typeof level === "string" && isReasoningLevel(level)) continue;
     throw new HostError(
       "model-reasoning-level-unknown",
-      t("无法识别思考档位 {level}：仅支持 {levels}", {
+      t("Unrecognized thinking level {level}: only {levels} are supported", {
         level: JSON.stringify(level),
         levels: REASONING_LEVELS.join(" / "),
       }),
@@ -281,7 +298,9 @@ function assertEndpointExists(
 
   throw new HostError(
     "model-endpoint-missing",
-    id === undefined ? t("该模型没有指定端点") : t("配置中没有 id 为「{id}」的端点", { id }),
+    id === undefined
+      ? t("This model names no endpoint")
+      : t('The configuration has no endpoint with id "{id}"', { id }),
     { entity: "model", endpoint_id: id },
   );
 }
@@ -297,8 +316,8 @@ function assertImageEndpoint(
   throw new HostError(
     "image-model-endpoint-missing",
     endpoint_id === undefined
-      ? t("该图片模型没有指定端点")
-      : t("配置中没有 id 为「{id}」的端点", { id: endpoint_id }),
+      ? t("This image model names no endpoint")
+      : t('The configuration has no endpoint with id "{id}"', { id: endpoint_id }),
     { entity: "imageModel", endpoint_id },
   );
 }
@@ -308,25 +327,36 @@ function isReasoningLevel(level: string): boolean {
 }
 
 function modelNotFound(id: string, t: Translator): HostError {
-  return new HostError("model-missing", t("配置中没有 id 为「{id}」的模型", { id }), {
-    entity: "model",
-    model_id: id,
-  });
+  return new HostError(
+    "model-missing",
+    t('The configuration has no model with id "{id}"', { id }),
+    {
+      entity: "model",
+      model_id: id,
+    },
+  );
 }
 
 function imageModelNotFound(id: string, t: Translator): HostError {
-  return new HostError("image-model-missing", t("配置中没有 id 为「{id}」的图片模型", { id }), {
-    entity: "imageModel",
-    image_model_id: id,
-  });
+  return new HostError(
+    "image-model-missing",
+    t('The configuration has no image model with id "{id}"', { id }),
+    {
+      entity: "imageModel",
+      image_model_id: id,
+    },
+  );
 }
 
 function modelIdImmutable(id: string, next: unknown, t: Translator): HostError {
   return new HostError(
     "model-id-immutable",
-    t("模型「{id}」的 id 不能修改：默认项与会话行按 id 引用模型，改名会同时改变这些引用", {
-      id,
-    }),
+    t(
+      'The id of model "{id}" cannot be changed: the defaults and session rows refer to models by id, so renaming it would change those references',
+      {
+        id,
+      },
+    ),
     { entity: "model", model_id: id, nextId: next },
   );
 }
@@ -334,9 +364,12 @@ function modelIdImmutable(id: string, next: unknown, t: Translator): HostError {
 function imageModelIdImmutable(id: string, next: unknown, t: Translator): HostError {
   return new HostError(
     "image-model-id-immutable",
-    t("图片模型「{id}」的 id 不能修改：默认项按 id 引用图片模型，改名会同时改变这些引用", {
-      id,
-    }),
+    t(
+      'The id of image model "{id}" cannot be changed: the defaults refer to image models by id, so renaming it would change those references',
+      {
+        id,
+      },
+    ),
     { entity: "imageModel", image_model_id: id, nextId: next },
   );
 }

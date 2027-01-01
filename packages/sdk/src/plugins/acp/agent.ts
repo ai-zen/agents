@@ -375,7 +375,7 @@ export class AcpAgent {
 
     if (home === undefined || home === wanted) return row;
     throw invalidParams(
-      this.t("无法继续会话「{session_id}」：它属于 {home}，不属于 {wanted}", {
+      this.t('Cannot resume session "{session_id}": it belongs to {home}, not {wanted}', {
         session_id,
         home,
         wanted,
@@ -407,7 +407,7 @@ export class AcpAgent {
     try {
       await this.services.sessions.cancel(session_id);
     } catch (cause) {
-      this.warn("[acp] 取消会话「{session_id}」失败：{why}", {
+      this.warn('[acp] cannot cancel session "{session_id}": {why}', {
         session_id,
         why: describe(cause),
       });
@@ -455,7 +455,7 @@ export class AcpAgent {
     try {
       await this.services.sessions.close(session_id);
     } catch (cause) {
-      this.warn("[acp] 关闭会话「{session_id}」（它从未挂上过）失败：{why}", {
+      this.warn('[acp] cannot close session "{session_id}" it never attached: {why}', {
         session_id,
         why: describe(cause),
       });
@@ -469,11 +469,11 @@ export class AcpAgent {
     this.forgetSession(session_id);
     if (end.kind === "completed") {
       this.warn(
-        "[acp] 会话「{session_id}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新",
+        '[acp] session "{session_id}" lost its update stream (ended): the host finished it, no more updates until session/resume',
         { session_id },
       );
     } else {
-      this.warn("[acp] 会话「{session_id}」的更新流断了（出错）：{why}", {
+      this.warn('[acp] session "{session_id}" lost its update stream (broke): {why}', {
         session_id,
         why: describe(end.cause),
       });
@@ -545,7 +545,7 @@ export class AcpAgent {
 
       if (session_id !== undefined) await this.announceUsage(client, session_id, frame);
     } catch (cause) {
-      this.warn("[acp] 发送更新失败：{why}", { why: describe(cause) });
+      this.warn("[acp] cannot send an update: {why}", { why: describe(cause) });
     }
     this.forms.routeForms(client, frame);
   }
@@ -633,7 +633,7 @@ export class AcpAgent {
     } catch (cause) {
       const deleted = cause instanceof HostError && cause.category === "not-found";
       if (!deleted) {
-        this.warn("[acp] 读取素材「{asset_id}」的字节失败：{why}", {
+        this.warn('[acp] cannot read the bytes of asset "{asset_id}": {why}', {
           asset_id,
           why: describe(cause),
         });

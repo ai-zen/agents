@@ -71,7 +71,7 @@ export class AsyncTasks {
       .catch((cause: unknown) => {
         this.app.log.warn(
           this.app.translator.t(
-            "[async-tasks] 任务「{task_id}」已结束，但它的结果没有送达：{why}",
+            '[async-tasks] task "{task_id}" ended but its result was not delivered: {why}',
             {
               task_id,
               why: describe(cause),
@@ -114,7 +114,7 @@ export class AsyncTasks {
     if (session === undefined) {
       this.app.log.warn(
         this.app.translator.t(
-          "[async-tasks] [{label}] 结果无法送达会话「{session_id}」（该会话没有 agent）；已丢弃",
+          '[async-tasks] [{label}] result could not be delivered to session "{session_id}" (it has no agent); dropped',
           { label, session_id },
         ),
       );
@@ -125,7 +125,7 @@ export class AsyncTasks {
     } catch (cause) {
       this.app.log.warn(
         this.app.translator.t(
-          "[async-tasks] [{label}] 结果无法送达会话「{session_id}」（{why}）；已丢弃",
+          '[async-tasks] [{label}] result could not be delivered to session "{session_id}" ({why}); dropped',
           { label, session_id, why: describe(cause) },
         ),
       );
@@ -149,10 +149,13 @@ export class AsyncTasks {
       session_id,
       update: () => ({ sessionUpdate: "_async_tasks", tasks: this.tasksOf(session_id) }),
       fail: (id, why) =>
-        this.app.translator.t("[async-tasks] 会话「{session_id}」的任务清单未能公布：{why}", {
-          session_id: id,
-          why,
-        }),
+        this.app.translator.t(
+          '[async-tasks] the task list of session "{session_id}" could not be announced: {why}',
+          {
+            session_id: id,
+            why,
+          },
+        ),
     });
   }
 
@@ -168,9 +171,9 @@ export class AsyncTasks {
       if (mine.length > 0) {
         const t = this.app.translator.t;
         this.app.log.warn(
-          t("[async-tasks] 会话「{session_id}」{how}：{count} 个任务已取消", {
+          t('[async-tasks] session "{session_id}" {how}: {count} task(s) cancelled', {
             session_id,
-            how: how === "stopped" ? t("已停止") : t("已终止"),
+            how: how === "stopped" ? t("stopped") : t("killed"),
             count: mine.length,
           }),
         );
@@ -198,20 +201,31 @@ function outcomeMessage(
 ): string {
   if (result.terminated === "timeout") {
     return t(
-      "命令「{command}」因 {timeout}ms 超时被杀，它启动的每个进程一并被终止；下面是它在此之前的输出。",
+      'Command "{command}" was killed by its {timeout}ms timeout, together with every process it started; the output below is what it produced before that.',
       { command, timeout: timeoutMs ?? "?" },
     );
   }
   if (result.terminated === "aborted") {
-    return t("命令「{command}」在结束前被中止；下面是它在此之前产生的输出。", { command });
+    return t(
+      'Command "{command}" was stopped before it finished; the output below is what it produced before that.',
+      { command },
+    );
   }
   if (result.truncated) {
-    return t("命令「{command}」的输出超过了内存上限，进程因此被杀，其输出的尾部已经丢失。", {
+    return t(
+      'Command "{command}" wrote more than the in-memory cap, so it was killed there and the tail of its output is lost.',
+      {
+        command,
+      },
+    );
+  }
+  if (result.exitCode === null) {
+    return t('Command "{command}" ended without an exit code; what came back is below.', {
       command,
     });
   }
-  if (result.exitCode === null) {
-    return t("命令「{command}」结束时没有退出码；以下是它返回的内容。", { command });
-  }
-  return t("命令「{command}」已结束，退出码为 {code}。", { command, code: result.exitCode });
+  return t('Command "{command}" finished with exit code {code}.', {
+    command,
+    code: result.exitCode,
+  });
 }

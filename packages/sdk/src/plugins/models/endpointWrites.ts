@@ -14,14 +14,14 @@ export function createEndpoint(
   if (id === undefined) {
     throw new HostError(
       "endpoint-id-missing",
-      t("该端点缺少非空 id：模型通过 id 引用端点，请提供一个 id"),
+      t("This endpoint has no non-empty id: models refer to endpoints by id, so provide one"),
       { entity: "endpoint" },
     );
   }
 
   const endpoints = rowsOf(document.endpoints);
   if (findById(endpoints, id) !== undefined) {
-    throw new HostError("endpoint-exists", t("已存在 id 为「{id}」的端点", { id }), {
+    throw new HostError("endpoint-exists", t('An endpoint with id "{id}" already exists', { id }), {
       entity: "endpoint",
       endpoint_id: id,
     });
@@ -45,7 +45,10 @@ export function updateEndpoint(
     if (textOf(patch.id) !== id) {
       throw new HostError(
         "endpoint-id-immutable",
-        t("端点「{id}」的 id 不能修改：模型按 id 引用端点，改名会同时改变这些引用", { id }),
+        t(
+          'The id of endpoint "{id}" cannot be changed: models refer to endpoints by id, so renaming it would change those references',
+          { id },
+        ),
         { entity: "endpoint", endpoint_id: id, nextId: patch.id },
       );
     }
@@ -73,18 +76,21 @@ export function removeEndpoint(
   if (models.length > 0 || image_models.length > 0) {
     const hanging: string[] = [];
     if (models.length > 0) {
-      hanging.push(t("模型 {ids}", { ids: models.join(" / ") }));
+      hanging.push(t("model {ids}", { ids: models.join(" / ") }));
     }
     if (image_models.length > 0) {
-      hanging.push(t("图片模型 {ids}", { ids: image_models.join(" / ") }));
+      hanging.push(t("image model {ids}", { ids: image_models.join(" / ") }));
     }
 
     throw new HostError(
       "endpoint-in-use",
-      t("端点「{id}」仍被 {holders} 引用：请先将它们改到其他端点，或删除它们", {
-        id,
-        holders: hanging.join(t("、")),
-      }),
+      t(
+        'Endpoint "{id}" is still referenced by {holders}: point them at another endpoint first, or delete them',
+        {
+          id,
+          holders: hanging.join(t(", ")),
+        },
+      ),
       { entity: "endpoint", endpoint_id: id, models, image_models },
     );
   }
@@ -116,8 +122,12 @@ function idsOn(value: unknown, endpoint_id: string): string[] {
 }
 
 function notFound(id: string, t: Translator): HostError {
-  return new HostError("endpoint-missing", t("配置中没有 id 为「{id}」的端点", { id }), {
-    entity: "endpoint",
-    endpoint_id: id,
-  });
+  return new HostError(
+    "endpoint-missing",
+    t('The configuration has no endpoint with id "{id}"', { id }),
+    {
+      entity: "endpoint",
+      endpoint_id: id,
+    },
+  );
 }

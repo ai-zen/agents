@@ -87,7 +87,10 @@ export const handoffDefinitionCells: RowCells = {
     if (typeof written !== "number") {
       throw new HostError(
         "agent-thresholds-missing",
-        t("助手定义「{id}」的交接阈值必须是数字：token_thresholds.handoff", { id }),
+        t(
+          'The handoff threshold of agent definition "{id}" must be a number: token_thresholds.handoff',
+          { id },
+        ),
         { entity: "agent", agent_id: id },
       );
     }

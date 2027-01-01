@@ -33,7 +33,9 @@ export async function deleteSession(
 
   const session = await host.liveOf(
     id,
-    app.translator.t("它的活动 agent 无法在行记录消失之前停掉（行记录与两份账本本来就要删除）"),
+    app.translator.t(
+      "its live agent cannot be killed before the rows go (the rows and both ledgers are deleted anyway)",
+    ),
   );
   const referenced = referencedAssetsOf(rows, session);
   if (session !== undefined) await session.killAndWait();

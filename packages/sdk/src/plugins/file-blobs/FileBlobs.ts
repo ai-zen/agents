@@ -31,7 +31,7 @@ export class FileBlobs implements Blobs {
       throw cause;
     } finally {
       const took = Date.now() - startedAt;
-      logIfSlow(this.log, took, () => this.t("读取素材文件耗时 {ms} ms", { ms: took }));
+      logIfSlow(this.log, took, () => this.t("Reading an asset file took {ms} ms", { ms: took }));
     }
   }
 
@@ -43,7 +43,7 @@ export class FileBlobs implements Blobs {
       await writeFile(target, bytes);
     } finally {
       const took = Date.now() - startedAt;
-      logIfSlow(this.log, took, () => this.t("写入素材文件耗时 {ms} ms", { ms: took }));
+      logIfSlow(this.log, took, () => this.t("Writing an asset file took {ms} ms", { ms: took }));
     }
   }
 
@@ -60,7 +60,7 @@ export class FileBlobs implements Blobs {
       await rm(this.pathOf(id), { force: true });
     } finally {
       const took = Date.now() - startedAt;
-      logIfSlow(this.log, took, () => this.t("删除素材文件耗时 {ms} ms", { ms: took }));
+      logIfSlow(this.log, took, () => this.t("Deleting an asset file took {ms} ms", { ms: took }));
     }
   }
 }

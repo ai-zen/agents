@@ -172,8 +172,8 @@ describe("McpConfig 读五层", () => {
     expect(servers.map((server) => server.id)).toEqual(["alpha"]);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("[mcp] ");
-    expect(lines[0]).toContain(`无法解析「${userFile}」`);
-    expect(lines[0]).toContain("这一层不提供任何配置");
+    expect(lines[0]).toContain(`Cannot parse "${userFile}"`);
+    expect(lines[0]).toContain("this layer contributes nothing");
   });
 
   it("mcp_servers 不是对象的那一层当空层并记一句，不把整份清单拖坏", async () => {
@@ -186,7 +186,7 @@ describe("McpConfig 读五层", () => {
 
     expect(servers.map((server) => server.id)).toEqual(["beta"]);
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("它的「mcp_servers」不是对象");
+    expect(lines[0]).toContain('its "mcp_servers" is not an object');
   });
 
   it("不是对象的那一条连名字都不占（远层同名照旧生效），而数组算对象：占住名字却给不出服务器", async () => {
@@ -268,7 +268,7 @@ describe("McpConfig 写回一层", () => {
       ok: false,
       reason: "not-found",
       path: file,
-      message: `MCP 配置「${file}」中没有名为「ghost」的服务器`,
+      message: `MCP configuration "${file}" has no server named "ghost"`,
     });
 
     expect((await readJson(file))["mcp_servers"]).toEqual({ keep: { command: "node" } });
@@ -282,7 +282,7 @@ describe("McpConfig 写回一层", () => {
         ok: false,
         reason: "not-writable",
         path: file,
-        message: `MCP 配置「${file}」不是由宿主写入的，无法修改`,
+        message: `MCP configuration "${file}" is not written by the host, so it cannot be modified`,
       };
       expect(await mcp.save(cwd, layer, { id: "x", transport: "stdio", command: "node" })).toEqual(
         rejected,
@@ -309,7 +309,7 @@ describe("McpConfig 写回一层", () => {
     expect(saved.reason).toBe("unreadable");
     expect(saved.path).toBe(file);
 
-    expect(saved.message.startsWith(`无法解析 MCP 配置「${file}」：`)).toBe(true);
+    expect(saved.message.startsWith(`Could not parse MCP configuration "${file}": `)).toBe(true);
     expect(await readFile(file, "utf-8")).toBe(original);
   });
 
@@ -324,7 +324,7 @@ describe("McpConfig 写回一层", () => {
       ok: false,
       reason: "unreadable",
       path: file,
-      message: `无法读取 MCP 配置「${file}」：mcp_servers 字段不是对象`,
+      message: `Could not read MCP configuration "${file}": the mcp_servers field is not an object`,
     });
     expect((await readJson(file))["mcp_servers"]).toEqual([]);
   });

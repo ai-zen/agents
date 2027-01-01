@@ -60,7 +60,10 @@ export async function viewOfSession(
 ): Promise<SessionView> {
   const resolved = await resolveSession(host, id);
   if (resolved === undefined) {
-    throw host.sessionMissing(id, "无法识别会话「{session_id}」：存储中没有该记录");
+    throw host.sessionMissing(
+      id,
+      'Cannot identify session "{session_id}": the store holds no such record',
+    );
   }
   return sessionViewOf(
     app.rows.claims("session"),
@@ -77,7 +80,10 @@ export async function openSession(
 ): Promise<OpenedSession> {
   const resolved = await resolveSession(host, id);
   if (resolved === undefined) {
-    throw host.sessionMissing(id, "无法打开会话「{session_id}」：存储中没有该记录");
+    throw host.sessionMissing(
+      id,
+      'Cannot open session "{session_id}": the store holds no such record',
+    );
   }
   return {
     session: sessionViewOf(
@@ -99,7 +105,10 @@ export async function historyOfSession(
 ): Promise<AgentNS.Message[]> {
   const resolved = await resolveSession(host, id);
   if (resolved === undefined) {
-    throw host.sessionMissing(id, "无法读取会话「{session_id}」的历史：存储中没有该记录");
+    throw host.sessionMissing(
+      id,
+      'Cannot read the history of session "{session_id}": the store holds no such record',
+    );
   }
   return await messagesOf(app, id, resolved.session, after);
 }
@@ -122,7 +131,10 @@ export async function sessionCostOf(
 ): Promise<SessionCost> {
   const row = await host.row(id);
   if (row === undefined) {
-    throw host.sessionMissing(id, "无法计算删除会话「{session_id}」的影响：存储中没有该记录");
+    throw host.sessionMissing(
+      id,
+      'Cannot work out the impact of deleting session "{session_id}": the store holds no such record',
+    );
   }
   const rows = await app.store.sessionMessages.listBySession(id);
 
@@ -138,7 +150,10 @@ export async function inboxOfSession(
   id: string,
 ): Promise<WireInboxEntry[]> {
   if ((await host.row(id)) === undefined) {
-    throw host.sessionMissing(id, "无法读取会话「{session_id}」的排队区：存储中没有该记录");
+    throw host.sessionMissing(
+      id,
+      'Cannot read the queue of session "{session_id}": the store holds no such record',
+    );
   }
   return inboxEntriesOf(await app.store.sessionInbox.listBySession(id));
 }

@@ -51,7 +51,7 @@ function callerOf(ctx: ToolCallContext, tool: string, t: Translator): string {
     (name) =>
       new Error(
         t(
-          "无法使用「{tool}」：该 agent 不属于任何会话（被作为工具派出的 agent，通过调用它的会话通信）",
+          'Cannot use "{tool}": this agent belongs to no session (an agent dispatched as a tool communicates through the session that called it)',
           { tool: name },
         ),
       ),

@@ -127,8 +127,8 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const before = readFileSync(file);
     const mtimeBefore = statSync(file).mtimeMs;
 
-    await expect(SqliteStore.open(file)).rejects.toThrowError(/不是当前版本/);
-    await expect(SqliteStore.open(file)).rejects.toThrowError(/user_version 为 1/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(/is not this version's/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(/user_version is 1/);
 
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(file).equals(before)).toBe(true);
@@ -142,7 +142,9 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const garbage = "这不是一份库，是别的东西写进来的";
     writeFileSync(file, garbage, "utf8");
 
-    await expect(SqliteStore.open(file)).rejects.toThrowError(/无法读取数据库结构版本/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(
+      /Could not read the schema version of/,
+    );
 
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(file, "utf8")).toBe(garbage);
@@ -172,7 +174,9 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
       breakIt(file);
       const before = readFileSync(file);
 
-      await expect(SqliteStore.open(file)).rejects.toThrowError(/无法读取数据库结构版本/);
+      await expect(SqliteStore.open(file)).rejects.toThrowError(
+        /Could not read the schema version of/,
+      );
       expect(archivesIn(dir)).toEqual([]);
       expect(readFileSync(file).equals(before)).toBe(true);
     }
@@ -200,7 +204,9 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const db = new DatabaseSync(file);
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run("不是数字");
     db.close();
-    await expect(SqliteStore.open(file)).rejects.toThrowError(/无法读取数据库结构版本/);
+    await expect(SqliteStore.open(file)).rejects.toThrowError(
+      /Could not read the schema version of/,
+    );
     text = readFileSync(logFile, "utf8");
     expect(text).toContain("无法读取 schema_version（");
     expect(text).toContain("拒绝打开：不归档、不重建");
@@ -878,7 +884,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
       expect(store.archivedDatabase?.archived).toContain(".bak-");
       expect(await store.sessions.list()).toEqual([]);
       expect(await store.workspaces.list()).toEqual([]);
-      expect(warnings.some((line) => line.includes("无法迁移"))).toBe(true);
+      expect(warnings.some((line) => line.includes("Could not migrate"))).toBe(true);
       expect(warnings.some((line) => line.includes("sessionId"))).toBe(true);
     } finally {
       await store.close();

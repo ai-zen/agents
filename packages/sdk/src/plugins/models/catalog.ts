@@ -58,7 +58,7 @@ export function assertNotFactoryRow(
     throw new HostError(
       "endpoint-factory-managed",
       t(
-        "端点「{id}」是出厂内置的：定义在代码中，存储中没有对应记录，无法删除（只有自行创建的端点可以删除）",
+        'Endpoint "{id}" is built into the product: it is defined in code and the store holds no record of it, so it cannot be deleted (only endpoints you created yourself can be deleted)',
         { id },
       ),
       { entity: "endpoint", endpoint_id: id },
@@ -68,7 +68,7 @@ export function assertNotFactoryRow(
     throw new HostError(
       "model-on-catalog-endpoint",
       t(
-        "模型「{id}」是出厂内置的：名称、族、上下文窗口与思考档位由代码决定，存储中没有对应记录，无法修改或删除",
+        'Model "{id}" is built into the product: its name, family, context window and thinking levels are decided by code and the store holds no record of it, so it cannot be modified or deleted',
         { id },
       ),
       { entity: "model", model_id: id },
@@ -77,7 +77,7 @@ export function assertNotFactoryRow(
   throw new HostError(
     "image-model-factory-managed",
     t(
-      "图片模型「{id}」是出厂内置的：定义在代码中，无法删除；如需恢复出厂定义，请执行 reset（只有自行创建的图片模型可以删除）",
+      'Image model "{id}" is built into the product (defined in code) and cannot be deleted; run reset to restore the factory definition (only image models you created yourself can be deleted)',
       { id },
     ),
     { entity: "imageModel", image_model_id: id },

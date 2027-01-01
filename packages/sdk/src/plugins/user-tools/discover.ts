@@ -50,11 +50,14 @@ export async function discoverUserTools(
       const taken = byToolName.get(tool.name);
       if (taken !== undefined) {
         options.log.warn(
-          options.translator("[usertools] {path} — 工具名「{name}」已由 {taken} 导出；已跳过", {
-            path,
-            name: tool.name,
-            taken,
-          }),
+          options.translator(
+            '[usertools] {path} — tool name "{name}" is already exported by {taken}; skipped',
+            {
+              path,
+              name: tool.name,
+              taken,
+            },
+          ),
         );
         continue;
       }
@@ -76,7 +79,7 @@ async function toolFilesIn(
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") {
       options.log.warn(
-        options.translator("[usertools] 无法读取工具目录「{dir}」：{why}", {
+        options.translator('[usertools] could not read the tools directory "{dir}": {why}', {
           dir,
           why: describe(cause),
         }),
@@ -114,7 +117,7 @@ async function loadToolFile(
     return adaptExport(mod, filepath, options);
   } catch (cause) {
     options.log.warn(
-      options.translator("[usertools] {path} — 加载失败 — {why}", {
+      options.translator("[usertools] {path} — failed to load — {why}", {
         path: filepath,
         why: describe(cause),
       }),
@@ -203,7 +206,12 @@ async function importWithTimeout(url: string, timeoutMs: number, t: Translator):
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(
-      () => reject(new Error(t("导入用户工具模块超时：{timeoutMs}ms", { timeoutMs }))),
+      () =>
+        reject(
+          new Error(
+            t("Importing the user tool module timed out after {timeoutMs}ms", { timeoutMs }),
+          ),
+        ),
       timeoutMs,
     );
   });
@@ -244,7 +252,7 @@ function adaptExport(
   }
 
   options.log.warn(
-    options.translator("[usertools] {path} — 无法识别的工具导出形式", { path: filepath }),
+    options.translator("[usertools] {path} — Unrecognized tool format", { path: filepath }),
   );
   return undefined;
 }

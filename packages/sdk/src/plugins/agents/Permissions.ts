@@ -50,7 +50,12 @@ export function permissionsIn(
   const topDeny = given.deny === undefined ? undefined : asRecord(given.deny);
 
   if (topAllow !== undefined && topDeny !== undefined) {
-    log.warn(t("无法读取「{where}」的权限：顶层同时写了 allow 与 deny，改为全部不允许", { where }));
+    log.warn(
+      t(
+        'Cannot read the permissions of "{where}": allow and deny are both present at the top level, nothing is allowed',
+        { where },
+      ),
+    );
     return DENY_ALL;
   }
 
@@ -67,7 +72,7 @@ export function permissionsIn(
       if ((allow === undefined) === (deny === undefined)) {
         log.warn(
           t(
-            "无法读取「{where}」的 permissions.{dimension}：{ allow } 与 { deny } 中必须恰好写一个，因此该维度改为全部不允许",
+            'Cannot read permissions.{dimension} of "{where}": exactly one of { allow } or { deny } is required, nothing is allowed in that dimension',
             { where, dimension },
           ),
         );
@@ -92,7 +97,7 @@ export function permissionsIn(
   if (cells === 0 && topAllow === undefined && topDeny === undefined && value !== undefined) {
     log.warn(
       t(
-        "无法读取「{where}」的权限：既没有逐维度的单元格，也没有顶层的 allow/deny，改为全部不允许",
+        'Cannot read the permissions of "{where}": neither a cell per dimension nor a top-level allow/deny, nothing is allowed',
         {
           where,
         },

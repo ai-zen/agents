@@ -46,9 +46,12 @@ export class Upgrades {
     if (!VERSION.test(version)) {
       throw new HostError(
         "version-invalid",
-        this.t("「{version}」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号", {
-          version,
-        }),
+        this.t(
+          '"{version}" is not a valid concrete version: the client chooses versions, and the host accepts explicit version numbers only',
+          {
+            version,
+          },
+        ),
         { version },
       );
     }
@@ -59,7 +62,10 @@ export class Upgrades {
     if (!available) {
       throw new HostError(
         "version-not-available",
-        this.t("无法升级到「{version}」：registry 中没有该版本，磁盘上也不是该版本", { version }),
+        this.t(
+          'Cannot upgrade to "{version}": the registry has no such version, and neither does the disk',
+          { version },
+        ),
         { version },
       );
     }
@@ -87,7 +93,7 @@ export async function registryHasVersion(
     return response.ok;
   } catch (error) {
     app.log.warn(
-      app.translator.t("无法访问「{url}」上的 registry：{why}", {
+      app.translator.t('Cannot reach the registry for "{url}": {why}', {
         url,
         why: describeFailure(error),
       }),

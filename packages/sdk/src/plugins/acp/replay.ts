@@ -15,9 +15,12 @@ export function replayCursorOf(
   const type = typeof replayFrom === "object" ? (replayFrom as { type?: unknown }).type : undefined;
   if (type === "start") return "start";
   throw invalidParams(
-    t('无法继续该会话：不支持的 replayFrom 游标 {cursor}，本 agent 只从 {"type":"start"} 重放', {
-      cursor: JSON.stringify(replayFrom),
-    }),
+    t(
+      'Cannot resume this session: unsupported replayFrom cursor {cursor} — this agent replays from {"type":"start"} only',
+      {
+        cursor: JSON.stringify(replayFrom),
+      },
+    ),
   );
 }
 

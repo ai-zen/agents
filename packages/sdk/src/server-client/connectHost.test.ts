@@ -137,7 +137,7 @@ describe("connectHost：连上去，剩下都是 tRPC 自己的", () => {
     const error = await failureOf(connectHost(url, { token }));
 
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toContain(`无法连接宿主「${url}」：`);
+    expect((error as Error).message).toContain(`Cannot connect to the host "${url}": `);
     expect((error as { cause?: unknown }).cause).toBeInstanceOf(Error);
   }, 15_000);
 

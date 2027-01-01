@@ -32,11 +32,14 @@ export async function reloadDefinition(app: ReloadDeps, agent_id: string): Promi
       if (restarted !== undefined) reloaded.push(row.id);
     } catch (cause) {
       app.log.warn(
-        app.translator.t("无法为会话「{session_id}」重新加载助手定义「{agent_id}」：{why}", {
-          session_id: row.id,
-          agent_id,
-          why: describe(cause),
-        }),
+        app.translator.t(
+          'Cannot reload the definition "{agent_id}" for session "{session_id}": {why}',
+          {
+            session_id: row.id,
+            agent_id,
+            why: describe(cause),
+          },
+        ),
       );
     }
   }
@@ -54,11 +57,11 @@ function reloadNoticeText(document: Record<string, unknown> | undefined, t: Tran
   const name = document === undefined ? undefined : textOf(document.name);
   if (name === undefined || name === "") {
     return t(
-      "助手定义已更新，本会话将按新定义重新加载：正在运行的回合会中断，已排队的消息会保留，重新加载后继续运行。新的提示词只对之后新建的会话生效，本会话的提示词保持不变。",
+      "The agent definition has been updated and this session will be reloaded with the new definition: the running round will be interrupted; queued messages are kept and will continue after the reload. The new prompt applies only to sessions created afterwards; this session keeps its current prompt.",
     );
   }
   return t(
-    "助手定义「{name}」已更新，本会话将按新定义重新加载：正在运行的回合会中断，已排队的消息会保留，重新加载后继续运行。新的提示词只对之后新建的会话生效，本会话的提示词保持不变。",
+    'The agent definition "{name}" has been updated and this session will be reloaded with the new definition: the running round will be interrupted; queued messages are kept and will continue after the reload. The new prompt applies only to sessions created afterwards; this session keeps its current prompt.',
     { name },
   );
 }

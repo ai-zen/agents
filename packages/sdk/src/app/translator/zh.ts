@@ -870,4 +870,16 @@ export const zh: Record<string, string> = {
     "唤醒会话「{id}」的步骤「{step}」耗时 {ms} ms",
   'Delivering a message to session "{session_id}" took {total} ms (dedupe {keyed} ms, persist {persist} ms, enqueue {queue} ms)':
     "向会话「{session_id}」投递消息耗时 {total} ms（查重 {keyed} ms、落库 {persist} ms、入队 {queue} ms）",
+  'There is no MCP server named "{server_id}"': "没有名为「{server_id}」的 MCP 服务器",
+  'MCP server "{server_id}" is disabled': "MCP 服务器「{server_id}」已禁用",
+  'MCP server "{server_id}" has no transport configured':
+    "MCP 服务器「{server_id}」没有配置传输方式",
+  'Failed to connect to MCP server "{server_id}": {why}':
+    "连接 MCP 服务器「{server_id}」失败：{why}",
+  'Cannot use {key} in "{file}": this field must be an array; ignored (wrote {kind})':
+    "无法使用「{file}」中的 {key}：该字段必须是数组，已忽略（写入的是 {kind}）",
+  'Cannot use "{tool}": this agent does not belong to any session':
+    "无法使用「{tool}」：该 agent 不属于任何会话",
+  'Cannot use "{tool}": the session "{session_id}" that called it no longer exists':
+    "无法使用「{tool}」：调用它的会话「{session_id}」已不存在",
 };

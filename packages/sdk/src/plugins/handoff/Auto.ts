@@ -86,7 +86,7 @@ function failure(app: AutoHandoffDeps, session_id: string) {
       code: HANDOFF_FAILED_NOTICE_CODE,
       session_id,
       duration_ms: null,
-      message: t("交接失败：{reason}", { reason: describe(cause) }),
+      message: t("Handoff failed: {reason}", { reason: describe(cause) }),
     });
   };
 }

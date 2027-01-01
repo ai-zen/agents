@@ -21,7 +21,7 @@ export const credentialsRoutes = {
       if (revoked === undefined) {
         throw new HostError(
           "credential-missing",
-          ctx.app.translator.t("存储中没有 id 为「{credential_id}」的凭证", {
+          ctx.app.translator.t('The store has no credential with id "{credential_id}"', {
             credential_id: input.credential_id,
           }),
           { entity: "credential", credential_id: input.credential_id },

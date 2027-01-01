@@ -54,7 +54,9 @@ export const ARCHIVE_SOURCE_LABEL = "存档";
 export function archiveNoteMessage(archived_session_id: string, t: Translator): AgentNS.Message {
   return new Message({
     role: AgentNS.Role.System,
-    content: t("该会话已存档，会话 id 为 {session_id}。", { session_id: archived_session_id }),
+    content: t("This session has been archived; its session id is {session_id}.", {
+      session_id: archived_session_id,
+    }),
     status: AgentNS.MessageStatus.Completed,
     source: { kind: "system", label: ARCHIVE_SOURCE_LABEL },
   });
@@ -125,7 +127,10 @@ export async function commitSwap(app: SwapDeps, input: SwapInput): Promise<SwapO
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法转移会话「{session_id}」的记忆：存储中没有该记录", { session_id }),
+      app.translator.t(
+        'Cannot move the memory of session "{session_id}": the store holds no such record',
+        { session_id },
+      ),
       {
         entity: "session",
         session_id,
@@ -185,7 +190,7 @@ export async function commitSwap(app: SwapDeps, input: SwapInput): Promise<SwapO
     }
   } catch (cause) {
     app.log.warn(
-      app.translator.t("无法宣布会话「{session_id}」的记忆换班：{why}", {
+      app.translator.t('Cannot announce the memory swap of session "{session_id}": {why}', {
         session_id,
         why: describe(cause),
       }),

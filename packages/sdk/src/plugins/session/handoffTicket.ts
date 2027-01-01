@@ -26,7 +26,7 @@ export class HandoffTickets {
     if (this.handing.has(id)) {
       throw new HostError(
         "handoff-in-progress",
-        t("会话「{session_id}」正在交接：请在本次交接完成后重试", {
+        t('Session "{session_id}" is being handed off: try again once this handoff has finished', {
           session_id: id,
         }),
         {

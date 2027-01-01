@@ -184,7 +184,7 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
       }
       throw new AgentError(
         "request-failed",
-        this.t("无法读取端点响应：{why}", { why: describe(cause) }),
+        this.t("Cannot read the endpoint response: {why}", { why: describe(cause) }),
         { cause },
       );
     }
@@ -203,9 +203,13 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
     const message = wire?.error?.message ?? wire?.message ?? String(error);
     const status = typeof wire?.status === "number" ? `HTTP ${wire.status}: ` : "";
 
-    return new AgentError(code, this.t("请求发送失败：{status}{message}", { status, message }), {
-      cause: error,
-    });
+    return new AgentError(
+      code,
+      this.t("Sending the request failed: {status}{message}", { status, message }),
+      {
+        cause: error,
+      },
+    );
   }
 }
 
@@ -215,7 +219,7 @@ export function hoistsSystemMessages(model: Model): boolean {
 
 function statusSentence(status: number, text: string, t: Translator): string {
   const detail = clipText(text);
-  return t("无法读取端点响应：HTTP {status}{detail}", {
+  return t("Cannot read the endpoint response: HTTP {status}{detail}", {
     status,
     detail: detail === "" ? "" : ` ${detail}`,
   });
@@ -236,7 +240,7 @@ export function parseJsonChunk<T>(payload: string, t: Translator): T {
   } catch (cause) {
     throw new AgentError(
       "stream-failed",
-      t("无法解析流中的分片：{why}", { why: describe(cause) }),
+      t("Cannot parse a chunk of the stream: {why}", { why: describe(cause) }),
       {
         cause,
       },
@@ -272,7 +276,7 @@ function eventsFrom(
         const detail = clipText(await response.text());
         throw new AgentError(
           "request-failed",
-          t("无法读取端点响应：HTTP {status}{detail}", {
+          t("Cannot read the endpoint response: HTTP {status}{detail}", {
             status: response.status,
             detail: detail === "" ? "" : ` ${detail}`,
           }),
@@ -300,7 +304,10 @@ function eventsFrom(
 
     if (failure === undefined) {
       if (init.signal?.aborted === true) {
-        throw new AgentError("request-failed", t("无法读取「{url}」的流：请求已中止", { url }));
+        throw new AgentError(
+          "request-failed",
+          t('Cannot read the stream of "{url}": the request was aborted', { url }),
+        );
       }
       return;
     }
@@ -309,12 +316,16 @@ function eventsFrom(
     if (received === 0) {
       throw new AgentError(
         "request-failed",
-        t("无法连接「{url}」：{why}", { url, why: describe(failure) }),
+        t('Cannot connect to "{url}": {why}', { url, why: describe(failure) }),
       );
     }
-    throw new AgentError("stream-failed", t("无法读取该流：{why}", { why: describe(failure) }), {
-      cause: failure,
-    });
+    throw new AgentError(
+      "stream-failed",
+      t("Cannot read this stream: {why}", { why: describe(failure) }),
+      {
+        cause: failure,
+      },
+    );
   })();
 }
 

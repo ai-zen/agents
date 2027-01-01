@@ -58,7 +58,7 @@ export class Assets {
       throw new HostError(
         "asset-too-large",
         this.app.translator.t(
-          "单张图片最大 {max} 字节（4MB），当前图片为 {bytes} 字节；超出上限将直接报错，不会截断",
+          "A single image may be at most {max} bytes (4MB) and this one is {bytes} bytes; going over the limit is reported as an error rather than truncated",
           { max: MAX_ASSET_BYTES, bytes },
         ),
         { max: MAX_ASSET_BYTES, bytes },
@@ -83,7 +83,7 @@ export class Assets {
       const session = await this.app.sessions.liveIfAssembled(
         session_id,
         live,
-        "它的上传端点无法解析",
+        "its upload endpoint could not be resolved",
       );
       return this.app.models.endpoint(session?.agent.model.endpoint_id ?? "");
     }
@@ -103,10 +103,13 @@ export class Assets {
         : this.app.models.endpoint(resolved.model.endpoint_id);
     } catch (cause) {
       this.app.log.warn(
-        this.app.translator.t("无法为会话「{session_id}」解析上传端点：{why}", {
-          session_id,
-          why: describe(cause),
-        }),
+        this.app.translator.t(
+          'Could not resolve the upload endpoint for session "{session_id}": {why}',
+          {
+            session_id,
+            why: describe(cause),
+          },
+        ),
       );
       return undefined;
     }
@@ -117,7 +120,9 @@ export class Assets {
     if (row === undefined) {
       throw new HostError(
         "asset-missing",
-        this.app.translator.t("无法读取素材「{asset_id}」：存储中没有该记录", { asset_id }),
+        this.app.translator.t('Cannot read asset "{asset_id}": the store holds no such record', {
+          asset_id,
+        }),
         {
           entity: "asset",
           asset_id,
@@ -128,7 +133,10 @@ export class Assets {
     if (bytes === undefined) {
       throw new HostError(
         "asset-bytes-missing",
-        this.app.translator.t("无法读取素材「{asset_id}」：记录存在，但字节内容缺失", { asset_id }),
+        this.app.translator.t(
+          'Cannot read asset "{asset_id}": the record exists but its bytes are missing',
+          { asset_id },
+        ),
         { entity: "asset", asset_id, sha256: row.sha256 },
       );
     }
@@ -190,7 +198,7 @@ export class Assets {
     );
     if (!outcome.ok) {
       this.app.log.warn(
-        this.app.translator.t("无法将素材「{id}」上传到「{url}/files」：{why}", {
+        this.app.translator.t('Could not upload asset "{id}" to "{url}/files": {why}', {
           id: row.id,
           url: endpoint.base_url,
           why: outcome.message,

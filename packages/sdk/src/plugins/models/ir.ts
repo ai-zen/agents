@@ -110,14 +110,19 @@ async function assetSectionOf(
   const row = await deps.assets?.get(block.asset_id);
   if (row === undefined) {
     return textSection(
-      deps.t("附件 {asset_id} 已不存在（可能已被删除）", { asset_id: block.asset_id }),
+      deps.t("Attachment {asset_id} is gone (it may have been deleted)", {
+        asset_id: block.asset_id,
+      }),
     );
   }
   const name = row.name ?? block.asset_id;
   const bytes = await deps.assets?.bytesOf(block.asset_id);
   if (bytes === undefined) {
     return textSection(
-      deps.t("附件 {name} 已不存在：本宿主上没有它的字节（可能已被删除）", { name }),
+      deps.t(
+        "Attachment {name} is gone: this host has no bytes for it (it may have been deleted)",
+        { name },
+      ),
     );
   }
   const mime = block.mime_type ?? row.mime;
@@ -126,12 +131,14 @@ async function assetSectionOf(
     return textSection(
       kind === "image"
         ? deps.t(
-            "附件 {name} 没有随本次请求发出：当前模型不支持图片输入（请改用支持视觉的模型查看它）",
+            "Attachment {name} was not sent: the current model does not support image input (use a vision-capable model to view it)",
             {
               name,
             },
           )
-        : deps.t("附件 {name} 没有随本次请求发出：当前模型不支持文件输入", { name }),
+        : deps.t("Attachment {name} was not sent: the current model does not support file input", {
+            name,
+          }),
     );
   }
   if (deps.endpoint_id !== undefined) {

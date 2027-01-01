@@ -123,7 +123,9 @@ describe("ensureHost：拉起的到底是哪一份", () => {
     const dir = await mkdtemp(join(tmpdir(), "agents-ensure-host-"));
     try {
       const paths = pathsFor(dir);
-      await expect(ensureHost(paths)).rejects.toThrow("没有给宿主入口，也没有提供宿主版本范围");
+      await expect(ensureHost(paths)).rejects.toThrow(
+        "no host entry was given and no host version range either",
+      );
 
       expect(readHostFile(paths.hostFile)).toBeUndefined();
     } finally {
@@ -162,7 +164,9 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
       const paths = pathsFor(dir);
 
       await withFakeNpx(async ({ marker }) => {
-        await expect(ensureHost(paths, { range: "^9.8.7" })).rejects.toThrow("无法启动宿主");
+        await expect(ensureHost(paths, { range: "^9.8.7" })).rejects.toThrow(
+          "Cannot start the host",
+        );
         const lines = (await readFile(marker, "utf8")).trim().split("\n");
         expect(lines.slice(0, 2)).toEqual(["-y", "@ai-zen/agents-host@^9.8.7"]);
         expect(lines).toContain("app");
@@ -185,8 +189,8 @@ describe("ensureHost：本地没有那一份时按版本范围去 npx", () => {
             (error: unknown) => error,
           );
           expect(cause).toBeInstanceOf(Error);
-          expect((cause as Error).message).toContain("无法启动宿主");
-          expect((cause as Error).message).toContain("已退出（退出码 1）");
+          expect((cause as Error).message).toContain("Cannot start the host");
+          expect((cause as Error).message).toContain("exited (exit code 1)");
         }
         expect(Date.now() - started_at).toBeLessThan(5000);
       }, "instant");
@@ -237,7 +241,7 @@ describe("ensureHost：进度只有「阶段」这一档", () => {
 
       await expect(
         ensureHost(paths, { entry: HOST_ENTRY, signal: controller.signal }),
-      ).rejects.toThrow("已取消启动宿主");
+      ).rejects.toThrow("Host start cancelled");
       expect(readHostFile(paths.hostFile)).toBeUndefined();
     } finally {
       await rm(dir, { recursive: true, force: true });

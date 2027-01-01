@@ -22,10 +22,13 @@ export class CrashPlugin implements Plugin {
       const session_id = textOf(event.session_id);
       if (session_id === undefined) return;
 
-      void app.sessions.liveOf(session_id, "它的错误现场无法写入").then((session) => {
-        if (session !== undefined) return captured(app, session_id, session.agent.messages, event);
-        return undefined;
-      });
+      void app.sessions
+        .liveOf(session_id, "its crash dump could not be written")
+        .then((session) => {
+          if (session !== undefined)
+            return captured(app, session_id, session.agent.messages, event);
+          return undefined;
+        });
     });
   }
 }
@@ -50,11 +53,14 @@ async function captured(
     );
   } catch (cause) {
     app.log.error(
-      app.translator.t("无法在「{dir}」下写入会话「{session_id}」的错误现场：{why}", {
-        dir,
-        session_id,
-        why: describe(cause),
-      }),
+      app.translator.t(
+        'Cannot write the crash dump of session "{session_id}" under "{dir}": {why}',
+        {
+          dir,
+          session_id,
+          why: describe(cause),
+        },
+      ),
     );
     return;
   }
@@ -78,13 +84,16 @@ async function announce(app: App, session_id: string, file: string): Promise<voi
       session_id,
 
       duration_ms: null,
-      message: t("会话发生错误，错误现场已写入 {path}：其中包含出错时的消息与错误信息。", {
-        path: file,
-      }),
+      message: t(
+        "The session encountered an error; a crash capture was written to {path}, containing the messages at the time of the failure and the error.",
+        {
+          path: file,
+        },
+      ),
     });
   } catch (cause) {
     app.log.error(
-      app.translator.t("无法上报会话「{session_id}」的错误现场「{file}」：{why}", {
+      app.translator.t('Cannot report the crash dump "{file}" of session "{session_id}": {why}', {
         file,
         session_id,
         why: describe(cause),

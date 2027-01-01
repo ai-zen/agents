@@ -95,7 +95,9 @@ export class Models {
     try {
       text = await this.file.read();
     } catch (cause) {
-      this.degrade(this.t("无法读取「{file}」：{why}", { file: this.where, why: describe(cause) }));
+      this.degrade(
+        this.t('Could not read "{file}": {why}', { file: this.where, why: describe(cause) }),
+      );
       return;
     }
 
@@ -110,7 +112,7 @@ export class Models {
         await writeModelsDocument(this.where, parsed.rows);
       } catch (cause) {
         this.app.log.warn(
-          this.t("无法写回迁移后的模型配置「{file}」：{why}", {
+          this.t('Could not write back the migrated models configuration "{file}": {why}', {
             file: this.where,
             why: describe(cause),
           }),
@@ -237,7 +239,7 @@ export class Models {
     if (this.broken === undefined) return;
     throw new HostError(
       "config-unreadable",
-      this.t("未写入任何内容：{why}", { why: this.broken }),
+      this.t("Nothing was written: {why}", { why: this.broken }),
       {
         file: this.where,
         why: this.broken,

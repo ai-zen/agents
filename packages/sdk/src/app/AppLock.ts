@@ -35,7 +35,7 @@ export function takeAppLock(paths: Paths, log: Log, t: Translator = passThrough)
         if (holder !== undefined && isProcessAlive(holder.pid)) {
           throw new Error(
             t(
-              "数据根上已有一个 App 在运行（pid {pid}，数据根 {dataRoot}）：同一数据根只允许运行一个 App",
+              "An App is already running on this data root (pid {pid}, data root {dataRoot}): only one App may run per data root",
               { pid: holder.pid, dataRoot: paths.dataRoot },
             ),
           );
@@ -43,19 +43,27 @@ export function takeAppLock(paths: Paths, log: Log, t: Translator = passThrough)
 
         if (attempt > 0) {
           throw new Error(
-            t("无法取得「{lockFile}」上的 App 锁：另一个进程在同一时刻抢先取得了它", {
-              lockFile,
-            }),
+            t(
+              'Could not take the app lock at "{lockFile}": another process took it over at the same moment',
+              {
+                lockFile,
+              },
+            ),
           );
         }
 
         log.warn(
           holder === undefined
-            ? t("接管「{lockFile}」上无法读取的 App 锁：该锁没有指明任何存活的进程", { lockFile })
-            : t("接管 pid {pid}（启动于 {started_at}）留下的 App 锁：那个进程已经不存在了", {
-                pid: holder.pid,
-                started_at: holder.started_at,
-              }),
+            ? t('Taking over an unreadable app lock at "{lockFile}": it names no running process', {
+                lockFile,
+              })
+            : t(
+                "Taking over the app lock left by pid {pid} (started {started_at}): that process is gone",
+                {
+                  pid: holder.pid,
+                  started_at: holder.started_at,
+                },
+              ),
         );
         rmSync(lockFile, { force: true });
       }

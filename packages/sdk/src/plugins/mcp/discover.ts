@@ -97,7 +97,7 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
   if (read.kind === "missing") return empty;
   if (read.kind === "read-error") {
     log.warn(
-      t("[mcp] 无法读取「{file}」：{why}；这一层不提供任何配置", {
+      t('[mcp] Cannot read "{file}": {why}; this layer contributes nothing', {
         file: file.path,
         why: describe(read.cause),
       }),
@@ -106,7 +106,7 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
   }
   if (read.kind === "parse-error") {
     log.warn(
-      t("[mcp] 无法解析「{file}」：{why}；这一层不提供任何配置", {
+      t('[mcp] Cannot parse "{file}": {why}; this layer contributes nothing', {
         file: file.path,
         why: describe(read.cause),
       }),
@@ -115,7 +115,7 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
   }
   if (read.kind === "not-object") {
     log.warn(
-      t("[mcp] 无法读取「{file}」：它的内容不是 JSON 对象；这一层不提供任何配置", {
+      t('[mcp] Cannot read "{file}": it is not a JSON object; this layer contributes nothing', {
         file: file.path,
       }),
     );
@@ -137,7 +137,7 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
       await writeMcpDocument(file.path, document);
     } catch (cause) {
       log.warn(
-        t("无法写回迁移后的 MCP 配置「{file}」：{why}", {
+        t('Could not write back the migrated MCP configuration "{file}": {why}', {
           file: file.path,
           why: describe(cause),
         }),
@@ -148,9 +148,12 @@ async function readLayer(file: McpFile, log: Log, t: Translator): Promise<Scanne
   if (declared === undefined) return empty;
   if (typeof declared !== "object" || declared === null || Array.isArray(declared)) {
     log.warn(
-      t("[mcp] 无法读取「{file}」：它的「mcp_servers」不是对象；这一层不提供任何配置", {
-        file: file.path,
-      }),
+      t(
+        '[mcp] Cannot read "{file}": its "mcp_servers" is not an object; this layer contributes nothing',
+        {
+          file: file.path,
+        },
+      ),
     );
     return empty;
   }

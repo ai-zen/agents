@@ -297,7 +297,7 @@ export class Sessions {
       return await live;
     } catch (cause) {
       this.app.log.warn(
-        this.app.translator.t("会话「{session_id}」未能组装：{why}", {
+        this.app.translator.t('Session "{session_id}" could not be assembled: {why}', {
           session_id: id,
           why: describe(cause),
         }),
@@ -317,7 +317,11 @@ export class Sessions {
       if (what !== undefined) {
         const t = this.app.translator.t;
         this.app.log.warn(
-          t("会话「{id}」未能组装，因此{what}：{why}", { id, what: t(what), why: describe(cause) }),
+          t('Session "{id}" was not assembled, so {what}: {why}', {
+            id,
+            what: t(what),
+            why: describe(cause),
+          }),
         );
       }
       return undefined;
@@ -361,21 +365,24 @@ export class Sessions {
           listener(row);
         } catch (cause) {
           this.app.log.warn(
-            this.app.translator.t("无法向会话「{session_id}」的一个行监听器报出行记录：{why}", {
-              session_id,
-              why: describe(cause),
-            }),
+            this.app.translator.t(
+              'Cannot announce the row of session "{session_id}" to one of its listeners: {why}',
+              {
+                session_id,
+                why: describe(cause),
+              },
+            ),
           );
         }
       }
     }
-    this.announceToWatchers(session_id, row, "行记录");
+    this.announceToWatchers(session_id, row, "the row");
   }
 
   async noteRuntime(id: string): Promise<void> {
     const row = await this.row(id);
     if (row === undefined) return;
-    this.announceToWatchers(id, row, "运行状态");
+    this.announceToWatchers(id, row, "the runtime state");
   }
 
   private notifyRuntimeQuietly(id: string): void {
@@ -411,11 +418,14 @@ export class Sessions {
         listener({ session_id, row });
       } catch (cause) {
         this.app.log.warn(
-          this.app.translator.t("无法向整张表的观察者报出会话「{session_id}」的{what}：{why}", {
-            session_id,
-            what: this.app.translator.t(what),
-            why: describe(cause),
-          }),
+          this.app.translator.t(
+            'Cannot announce {what} of session "{session_id}" to the watchers of the whole table: {why}',
+            {
+              session_id,
+              what: this.app.translator.t(what),
+              why: describe(cause),
+            },
+          ),
         );
       }
     }
@@ -469,7 +479,7 @@ export class Sessions {
       throw new HostError(
         "input-invalid",
         this.app.translator.t(
-          "无法更换会话「{session_id}」的模型：model_id 与 reasoning_level 均未提供",
+          'Cannot change the model of session "{session_id}": neither model_id nor reasoning_level was given',
           {
             session_id: id,
           },
@@ -501,7 +511,7 @@ export class Sessions {
     });
     const session = await this.liveOf(
       id,
-      this.app.translator.t("没有可以挂上新模型的 agent（只改了行记录）"),
+      this.app.translator.t("there is no agent to put the new model on (only the row was changed)"),
     );
     if (session !== undefined) {
       if (resolved !== undefined) session.agent.model = resolved.model;
@@ -528,7 +538,7 @@ export class Sessions {
     if (declared.length === 0) {
       throw this.reasoningLevelError(
         "reasoning-level-unavailable",
-        "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明任何思考档位",
+        'Cannot set reasoning_level "{level}" for session "{session_id}": model "{model_id}" declares no thinking levels',
         params,
         { levels: declared, declared },
       );
@@ -537,14 +547,14 @@ export class Sessions {
       if (declared.includes(level)) {
         throw this.reasoningLevelError(
           "reasoning-level-invalid",
-          "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoning_levels 中的名称",
+          'Cannot set reasoning_level "{level}" for session "{session_id}": model "{model_id}" declares that level but the core does not support it, so a request cannot carry it. Correct the names in the model\'s reasoning_levels',
           params,
           { levels: selectable, declared },
         );
       }
       throw this.reasoningLevelError(
         "reasoning-level-invalid",
-        "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明该档位，已声明的档位为 {levels}",
+        'Cannot set reasoning_level "{level}" for session "{session_id}": model "{model_id}" does not declare that level; the declared levels are {levels}',
         { ...params, levels: declared.join("、") },
         { levels: declared },
       );
@@ -672,7 +682,7 @@ export class Sessions {
     throw new HostError(
       "input-invalid",
       this.app.translator.t(
-        "本会话不支持 system_prompt：模型「{model_id}」将 system 消息提升到请求体顶层，历史中段的 system 消息无法保持原有位置",
+        'This session does not support system_prompt: model "{model_id}" hoists system messages to the top of the request body, so a system message in the middle of the history cannot keep its position',
         { model_id },
       ),
       { entity: "model", model_id, field: "system_prompt" },
@@ -708,11 +718,11 @@ export class Sessions {
     this.app.log.warn(
       configured === null
         ? this.app.translator.t(
-            '创建会话时没有助手：配置中没有「default_agent」，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限。可以用 settings.set { key: "default_agent", value } 设置一个，之后创建的会话就会使用它',
+            'A session was created without an agent: the configuration has no "default_agent", so its row carries the placeholder id "{placeholder}" and it wakes with an empty prompt and no permissions. Set one with settings.set { key: "default_agent", value } and sessions created afterwards use it',
             { placeholder },
           )
         : this.app.translator.t(
-            "创建会话时没有助手：配置中的「default_agent」是「{configured}」，但没有任何助手定义的 id 是它，因此该会话的行记录带着占位 id「{placeholder}」，唤醒后提示词为空、也没有任何权限",
+            'A session was created without an agent: the configuration\'s "default_agent" is "{configured}" but no agent definition has that id, so its row carries the placeholder id "{placeholder}" and it wakes with an empty prompt and no permissions',
             { configured, placeholder },
           ),
     );
@@ -790,7 +800,10 @@ export class Sessions {
   async diagnostics(id: string): Promise<readonly Rejection[]> {
     const row = await this.row(id);
     if (row === undefined) {
-      throw this.sessionMissing(id, "无法读取会话「{session_id}」的能力报告：存储中没有该记录");
+      throw this.sessionMissing(
+        id,
+        'Cannot read the capability report of session "{session_id}": the store holds no such record',
+      );
     }
     await this.app.settings.forWorkspace(row.workspace_id);
     const model = this.resolvedForRow(row, id, false).model;
@@ -823,11 +836,14 @@ export class Sessions {
     const session =
       (await this.row(id)) === undefined
         ? undefined
-        : await this.liveOf(id, this.app.translator.t("它的历史无法回退（没有持有历史的 agent）"));
+        : await this.liveOf(
+            id,
+            this.app.translator.t("its history cannot be rewound (there is no agent holding it)"),
+          );
     if (session === undefined) {
       throw this.sessionMissing(
         id,
-        "无法撤回会话「{session_id}」的消息：该会话未在运行，请先唤醒该会话",
+        'Cannot withdraw messages from session "{session_id}": the session is not running, so wake it first',
       );
     }
     const agent = session.agent;
@@ -836,7 +852,7 @@ export class Sessions {
       throw new HostError(
         "session-busy",
         this.app.translator.t(
-          "无法撤回会话「{session_id}」的消息：当前轮次仍在运行，请等待其结束",
+          'Cannot withdraw messages from session "{session_id}": the current round is still running, so wait for it to end',
           {
             session_id: id,
           },
@@ -855,7 +871,7 @@ export class Sessions {
       throw new HostError(
         "message-missing",
         this.app.translator.t(
-          "无法撤回会话「{session_id}」的消息：历史中没有 id 为「{message_id}」的消息",
+          'Cannot withdraw messages from session "{session_id}": the history has no message with id "{message_id}"',
           { session_id: id, message_id },
         ),
         { entity: "message", session_id: id, message_id },
@@ -865,7 +881,7 @@ export class Sessions {
       throw new HostError(
         "input-invalid",
         this.app.translator.t(
-          "无法撤回会话「{session_id}」的消息：消息「{message_id}」是 {role} 消息，撤回点只能是用户消息",
+          'Cannot withdraw messages from session "{session_id}": message "{message_id}" is a {role} message, and the withdrawal point can only be a user message',
           { session_id: id, message_id, role: target.role },
         ),
         { entity: "message", session_id: id, message_id, field: "message_id" },
@@ -893,7 +909,10 @@ export class Sessions {
   running(id: string): Promise<Session> {
     const live = this.runtime.get(id);
     if (live === undefined) {
-      throw this.sessionMissing(id, "无法识别会话「{session_id}」：该会话未在运行，请先唤醒该会话");
+      throw this.sessionMissing(
+        id,
+        'Cannot identify session "{session_id}": the session is not running, so wake it first',
+      );
     }
     return live;
   }
@@ -913,11 +932,16 @@ export class Sessions {
 
   async clearInbox(id: string): Promise<number> {
     if ((await this.row(id)) === undefined) {
-      throw this.sessionMissing(id, "无法清空会话「{session_id}」的排队区：存储中没有该记录");
+      throw this.sessionMissing(
+        id,
+        'Cannot clear the queue of session "{session_id}": the store holds no such record',
+      );
     }
     const session = await this.liveOf(
       id,
-      this.app.translator.t("它手上的排队区无法清空（已存储的行记录本来也要清掉）"),
+      this.app.translator.t(
+        "its queued messages cannot be dropped from the queue it holds (the stored rows are cleared anyway)",
+      ),
     );
     if (session === undefined) return await this.app.store.sessionInbox.clear(id);
     return await session.clearInbox();
@@ -928,7 +952,7 @@ export class Sessions {
       throw new HostError(
         "input-invalid",
         this.app.translator.t(
-          "无法修改会话「{session_id}」的开关：input_paused 与 output_paused 均未提供",
+          'Cannot change the gates of session "{session_id}": neither input_paused nor output_paused was given',
           {
             session_id: id,
           },
@@ -1023,7 +1047,7 @@ export class Sessions {
         await source.discover(cwd);
       } catch (cause) {
         this.app.log.warn(
-          this.app.translator.t("来源「{source}」未能发现「{cwd}」：{why}；已跳过", {
+          this.app.translator.t('Source "{source}" failed to discover "{cwd}": {why}; skipped', {
             source: source.id,
             cwd,
             why: describe(cause),
@@ -1052,9 +1076,12 @@ export class Sessions {
     if ((await this.app.workspaces.row(workspace_id)) === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.app.translator.t("无法在项目「{workspace_id}」中创建会话：存储中没有该记录", {
-          workspace_id,
-        }),
+        this.app.translator.t(
+          'Cannot create a session in workspace "{workspace_id}": the store holds no such record',
+          {
+            workspace_id,
+          },
+        ),
         { entity: "workspace", workspace_id },
       );
     }
@@ -1075,7 +1102,7 @@ export class Sessions {
     if (trimmed === "") {
       throw new HostError(
         "input-invalid",
-        this.app.translator.t("无法修改会话「{session_id}」的名称：提供的名称为空", {
+        this.app.translator.t('Cannot rename session "{session_id}": the name given is empty', {
           session_id: id,
         }),
         {
@@ -1109,7 +1136,7 @@ export class Sessions {
       throw new HostError(
         "input-invalid",
         this.app.translator.t(
-          "无法向会话「{session_id}」投递消息：idempotency_key 长度为 {length} 个字符，仅接受 1 到 {max} 个字符",
+          'Cannot deliver a message to session "{session_id}": idempotency_key is {length} characters long, and only 1 to {max} characters are accepted',
           { session_id: id, length: idempotency_key.length, max: IDEMPOTENCY_KEY_MAX },
         ),
         { entity: "session", session_id: id, field: "idempotency_key" },
@@ -1120,7 +1147,7 @@ export class Sessions {
       throw new HostError(
         "input-invalid",
         this.app.translator.t(
-          "无法向会话「{session_id}」投递消息：source 为空字符串；该字段可以不提供，或提供非空标签",
+          'Cannot deliver a message to session "{session_id}": source is an empty string; omit the field, or give it a non-empty label',
           { session_id: id },
         ),
         { entity: "session", session_id: id, field: "source" },
@@ -1142,7 +1169,10 @@ export class Sessions {
   }
 
   async close(id: string): Promise<void> {
-    const session = await this.liveOf(id, this.app.translator.t("它没有 agent 可以停掉"));
+    const session = await this.liveOf(
+      id,
+      this.app.translator.t("its agent cannot be killed (there is none)"),
+    );
     if (session !== undefined) await session.killAndWait();
     this.clearAttendance(id);
   }
@@ -1192,7 +1222,10 @@ export class Sessions {
   private async mustRow(id: string): Promise<SessionRow> {
     const row = await this.row(id);
     if (row === undefined) {
-      throw this.sessionMissing(id, "无法修改会话「{session_id}」：存储中没有该记录");
+      throw this.sessionMissing(
+        id,
+        'Cannot modify session "{session_id}": the store holds no such record',
+      );
     }
     return row;
   }
@@ -1255,7 +1288,7 @@ function readOrThrow(
   if (read === undefined) {
     throw new HostError(
       "agent-missing",
-      t("无法一次性运行：数据根上没有 id 为「{agent_id}」的助手定义", {
+      t('Cannot run once: the data root has no agent definition with id "{agent_id}"', {
         agent_id,
       }),
       { entity: "agent", agent_id },

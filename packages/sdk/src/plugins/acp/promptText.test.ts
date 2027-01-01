@@ -62,13 +62,13 @@ describe("整句全是文字：与收图之前逐字相同", () => {
   it("一句空话交回空串那一档照旧被拒", async () => {
     const { upload } = uploader();
     const cause = await rejectOf([{ type: "text", text: "" }], upload);
-    expect(cause.message).toContain("它完全没有文本");
+    expect(cause.message).toContain("it carries no text at all");
   });
 
   it("一个字都不给的 prompt 照旧被拒", async () => {
     const { upload } = uploader();
     const cause = await rejectOf([], upload);
-    expect(cause.message).toContain("它完全没有文本");
+    expect(cause.message).toContain("it carries no text at all");
   });
 });
 
@@ -143,7 +143,7 @@ describe("仍然拒的几样：句子说清是哪一种块", () => {
   it("audio：内核里没有音频那一段", async () => {
     const { upload, asked } = uploader();
     const cause = await rejectOf([{ type: "audio", data: "YWFh", mimeType: "audio/wav" }], upload);
-    expect(cause.message).toContain("本宿主没有音频内容");
+    expect(cause.message).toContain("this host holds no audio content");
     expect(cause.message).toContain("audio");
     expect(asked).toEqual([]);
   });
@@ -154,23 +154,23 @@ describe("仍然拒的几样：句子说清是哪一种块", () => {
       [{ type: "resource", resource: { uri: "file:///a", text: "甲" } }],
       upload,
     );
-    expect(cause.message).toContain("本宿主不接受内嵌资源");
+    expect(cause.message).toContain("this host takes no embedded resources");
     expect(cause.message).toContain("resource");
   });
 
   it("认不得的块：句子里点得出它是什么", async () => {
     const { upload } = uploader();
     const cause = await rejectOf([{ type: "hologram", data: "…" }], upload);
-    expect(cause.message).toContain("不接受 hologram");
+    expect(cause.message).toContain('not "hologram"');
   });
 
   it("图块上没有 data / 没有 mimeType：拒得出来，也不上传", async () => {
     const { upload, asked } = uploader();
     expect((await rejectOf([{ type: "image", mimeType: "image/png" }], upload)).message).toContain(
-      "没有带数据",
+      "carries no data",
     );
     expect((await rejectOf([{ type: "image", data: "iVBORw0KGgo=" }], upload)).message).toContain(
-      "没有带 mimeType",
+      "carries no mimeType",
     );
     expect(asked).toEqual([]);
   });

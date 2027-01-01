@@ -131,7 +131,7 @@ export class SessionRuntime {
     if (row === undefined) {
       throw this.host.sessionMissing(
         id,
-        "无法识别会话「{session_id}」：存储中没有该记录，无法唤醒",
+        'Cannot identify session "{session_id}": the store holds no such record, so it cannot be woken',
       );
     }
 
@@ -169,7 +169,7 @@ export class SessionRuntime {
     const session = await this.host.liveIfAssembled(
       id,
       live,
-      this.app.translator.t("无法按新定义重建它的 agent"),
+      this.app.translator.t("there is no agent to rebuild from the new definition"),
     );
     if (session === undefined) return undefined;
 
@@ -203,7 +203,7 @@ export class SessionRuntime {
       const session = await this.host.liveIfAssembled(
         id,
         live,
-        this.app.translator.t("它所用的模型无法刷新（没有可以挂上模型的 agent）"),
+        this.app.translator.t("its model cannot be refreshed (there is no agent to put it on)"),
       );
       if (session === undefined) continue;
       await this.app.settings.forWorkspace(row.workspace_id);
@@ -212,10 +212,13 @@ export class SessionRuntime {
         resolved = this.host.resolvedForRow(row, id);
       } catch (cause) {
         this.app.log.warn(
-          this.app.translator.t("会话「{id}」保留它手上的模型：当前配置无法解析它（{why}）", {
-            id,
-            why: describe(cause),
-          }),
+          this.app.translator.t(
+            'Session "{id}" keeps the model it has: the current configuration cannot resolve it ({why})',
+            {
+              id,
+              why: describe(cause),
+            },
+          ),
         );
         continue;
       }
@@ -266,7 +269,7 @@ export class SessionRuntime {
           await this.settleOne(id);
         } catch (cause) {
           this.app.log.error(
-            this.app.translator.t("会话「{id}」在关闭时没有收完：{why}", {
+            this.app.translator.t('Session "{id}" did not settle on shutdown: {why}', {
               id,
               why: describe(cause),
             }),
@@ -281,7 +284,7 @@ export class SessionRuntime {
     const abandoned = ids.filter((id) => !finished.has(id));
     this.app.log.error(
       this.app.translator.t(
-        "[shutdown] {count} 个会话在 {bound} ms 内没有收完，现将它们抛弃以便宿主退出：{ids}",
+        "[shutdown] {count} session(s) did not settle within {bound} ms, abandoning them so that the host can exit: {ids}",
         { count: abandoned.length, bound: SESSION_SETTLE_BOUND_MS, ids: abandoned.join("、") },
       ),
     );
@@ -309,7 +312,7 @@ export class SessionRuntime {
       const took = now - stepAt;
       stepAt = now;
       logIfSlow(this.app.log, took, () =>
-        this.app.translator.t("唤醒会话「{id}」的步骤「{step}」耗时 {ms} ms", {
+        this.app.translator.t('Waking session "{id}": step "{step}" took {ms} ms', {
           id,
           step: name,
           ms: took,
@@ -333,7 +336,7 @@ export class SessionRuntime {
     if (workspaceRow === undefined) {
       this.app.log.warn(
         this.app.translator.t(
-          "无法确定会话「{id}」的工作区目录：它的行记录没有指向任何工作区，工具在当前目录「{cwd}」下运行",
+          'Cannot resolve the workspace directory of session "{id}": its row points at no workspace, tools run in "{cwd}"',
           { id, cwd: process.cwd() },
         ),
       );
@@ -379,7 +382,7 @@ export class SessionRuntime {
     session.agent.on("idle", () => {
       void this.reportAnswer(session).catch((cause: unknown) => {
         this.app.log.warn(
-          this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
+          this.app.translator.t('An answer of session "{id}" could not be posted: {why}', {
             id: session.id,
             why: describe(cause),
           }),
@@ -417,15 +420,18 @@ export class SessionRuntime {
       if (sent.ok) return;
 
       this.app.log.warn(
-        this.app.translator.t("会话「{id}」的答复没有送达它的发起者「{owner}」：{why}", {
-          id: session.id,
-          owner,
-          why: rejectWhyOf(sent.reason, this.app.translator.t),
-        }),
+        this.app.translator.t(
+          'An answer of session "{id}" was not delivered to its owner "{owner}": {why}',
+          {
+            id: session.id,
+            owner,
+            why: rejectWhyOf(sent.reason, this.app.translator.t),
+          },
+        ),
       );
     } catch (cause) {
       this.app.log.warn(
-        this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
+        this.app.translator.t('An answer of session "{id}" could not be posted: {why}', {
           id: session.id,
           why: describe(cause),
         }),

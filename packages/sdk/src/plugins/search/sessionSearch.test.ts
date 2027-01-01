@@ -222,7 +222,7 @@ describe("find_session_content：按范围搜消息正文", () => {
     const { app, cwd } = await bench();
     const tool = toolOf(app, FIND_SESSION_CONTENT_TOOL);
     await expect(tool.call({ query: KEYWORD }, toolContext({ cwd }))).rejects.toThrow(
-      /不属于任何会话/,
+      /does not belong to any session/,
     );
   });
 });

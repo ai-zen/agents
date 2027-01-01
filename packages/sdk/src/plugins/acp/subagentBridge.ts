@@ -51,7 +51,7 @@ export class SubagentBridge {
           if (view.lineage === parentId) await this.send(parentId, view);
         }
       } catch (cause) {
-        this.warn("[acp] 上报「{parentId}」的子会话失败：{why}", {
+        this.warn('[acp] cannot report the sub-sessions of "{parentId}": {why}', {
           parentId,
           why: describe(cause),
         });
@@ -71,7 +71,7 @@ export class SubagentBridge {
           this.deps.forward({ session_id: parentId, update: subagentGoneOf(childId) });
           return;
         }
-        this.warn("未能上报会话的子会话「{childId}」（父会话「{parentId}」）：{why}", {
+        this.warn('Cannot report the sub-session "{childId}" of session "{parentId}": {why}', {
           childId,
           parentId,
           why: describe(cause),

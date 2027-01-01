@@ -102,14 +102,17 @@ export class UserPlugins {
     if (this.factory.includes(id)) {
       throw new HostError(
         "plugin-not-toggleable",
-        this.app.translator.t("无法停用出厂插件「{id}」：出厂插件由产品预置，不能停用", { id }),
+        this.app.translator.t(
+          'Cannot disable factory plugin "{id}": factory plugins ship with the product and cannot be disabled',
+          { id },
+        ),
         { entity: "plugin", plugin_id: id },
       );
     }
     if (!this.user.some((row) => row.id === id)) {
       throw new HostError(
         "plugin-missing",
-        this.app.translator.t("当前层级没有 id 为「{id}」的用户插件", { id }),
+        this.app.translator.t('This layer has no user plugin with id "{id}"', { id }),
         {
           entity: "plugin",
           plugin_id: id,
@@ -119,7 +122,7 @@ export class UserPlugins {
     if (this.broken !== undefined) {
       throw new HostError(
         "config-unreadable",
-        this.app.translator.t("未写入任何内容：{why}", {
+        this.app.translator.t("Nothing was written: {why}", {
           why: stateProblemText(this.broken, this.app.translator.t),
         }),
       );
@@ -219,7 +222,7 @@ export class UserPlugins {
     const t = this.app.translator.t;
     if (this.broken !== undefined) {
       this.app.log.error(
-        t("没有任何用户插件被安装：{why}", { why: stateProblemText(this.broken, t) }),
+        t("No user plugin was installed: {why}", { why: stateProblemText(this.broken, t) }),
       );
     }
     for (const row of this.user) {

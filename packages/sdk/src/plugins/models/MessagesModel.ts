@@ -301,8 +301,11 @@ export class MessagesModel extends EndpointModel {
         }
 
         case "error": {
-          const message = event.error?.message ?? this.t("服务方未提供原因");
-          throw new AgentError("stream-failed", this.t("流返回错误：{message}", { message }));
+          const message = event.error?.message ?? this.t("the provider gave no reason");
+          throw new AgentError(
+            "stream-failed",
+            this.t("The stream returned an error: {message}", { message }),
+          );
         }
 
         default:
@@ -367,7 +370,7 @@ function finishReasonOf(reason: string, t: Translator): AgentNS.FinishReason {
     case "refusal":
       return AgentNS.FinishReason.ContentFilter;
     default:
-      throw new AgentError("stream-failed", t("无法识别 stop_reason「{reason}」", { reason }));
+      throw new AgentError("stream-failed", t('Unrecognized stop_reason "{reason}"', { reason }));
   }
 }
 

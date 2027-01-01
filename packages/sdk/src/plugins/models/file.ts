@@ -135,7 +135,7 @@ export function parseModelsDocument(
     const { source, params, line, column } = parsed.error;
     return {
       ok: false,
-      why: t("无法读取「{file}」：{why}（第 {line} 行、第 {column} 列）", {
+      why: t('Could not read "{file}": {why} (line {line}, column {column})', {
         file: where,
         why: t(source, params),
         line,
@@ -146,7 +146,7 @@ export function parseModelsDocument(
   if (parsed.root.kind !== "object") {
     return {
       ok: false,
-      why: t("无法读取「{file}」：该文档是 {kind}，不是 JSON 对象", {
+      why: t('Could not read "{file}": the document is a {kind}, not a JSON object', {
         file: where,
         kind: parsed.root.kind,
       }),
@@ -187,7 +187,7 @@ function rowsOf(
   const legacy = legacyMember !== undefined;
   if (found.value.kind !== "array") {
     log.warn(
-      t("无法使用「{file}」中的 {key}：该字段必须是数组，已忽略（写入的是 {kind}）", {
+      t('Cannot use {key} in "{file}": this field must be an array; ignored (wrote {kind})', {
         file: where,
         key: officialKey ?? key,
         kind: found.value.kind,

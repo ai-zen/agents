@@ -54,7 +54,7 @@ export class McpConfig {
         ok: false,
         reason: "not-found",
         path: opened.path,
-        message: this.app.translator.t("MCP 配置「{path}」中没有名为「{name}」的服务器", {
+        message: this.app.translator.t('MCP configuration "{path}" has no server named "{name}"', {
           path: opened.path,
           name,
         }),
@@ -122,7 +122,10 @@ async function openForWrite(
       ok: false,
       reason: "not-writable",
       path,
-      message: t("MCP 配置「{path}」不是由宿主写入的，无法修改", { path }),
+      message: t(
+        'MCP configuration "{path}" is not written by the host, so it cannot be modified',
+        { path },
+      ),
     };
   }
 
@@ -138,7 +141,7 @@ async function openForWrite(
       ok: false,
       reason: "unreadable",
       path,
-      message: t("无法读取 MCP 配置「{path}」：{why}", {
+      message: t('Could not read MCP configuration "{path}": {why}', {
         path,
         why: describe(read.cause),
       }),
@@ -149,7 +152,7 @@ async function openForWrite(
       ok: false,
       reason: "unreadable",
       path,
-      message: t("无法解析 MCP 配置「{path}」：{why}", {
+      message: t('Could not parse MCP configuration "{path}": {why}', {
         path,
         why: describe(read.cause),
       }),
@@ -160,7 +163,9 @@ async function openForWrite(
       ok: false,
       reason: "unreadable",
       path,
-      message: t("无法读取 MCP 配置「{path}」：内容不是 JSON 对象", { path }),
+      message: t('Could not read MCP configuration "{path}": the content is not a JSON object', {
+        path,
+      }),
     };
   }
 
@@ -175,7 +180,10 @@ async function openForWrite(
       ok: false,
       reason: "unreadable",
       path,
-      message: t("无法读取 MCP 配置「{path}」：mcp_servers 字段不是对象", { path }),
+      message: t(
+        'Could not read MCP configuration "{path}": the mcp_servers field is not an object',
+        { path },
+      ),
     };
   }
   const servers = asRecord(declared);

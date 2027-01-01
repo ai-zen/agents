@@ -64,16 +64,19 @@ export class McpTaskBridge {
               sampling: () => {
                 throw new Error(
                   this.t(
-                    "无法答复「{server}」的 MCP sampling 请求：本宿主只声明了 elicitation 能力",
+                    'Cannot answer an MCP sampling request on "{server}": this host declares only the elicitation capability',
                     { server },
                   ),
                 );
               },
               roots: () => {
                 throw new Error(
-                  this.t("无法答复「{server}」的 MCP roots 请求：本宿主只声明了 elicitation 能力", {
-                    server,
-                  }),
+                  this.t(
+                    'Cannot answer an MCP roots request on "{server}": this host declares only the elicitation capability',
+                    {
+                      server,
+                    },
+                  ),
                 );
               },
             }),
@@ -124,7 +127,7 @@ export class McpTaskBridge {
     if (running === undefined) {
       throw new Error(
         this.t(
-          "MCP 服务器「{server}」上不存在任务「{task_id}」：该任务不是本次运行发起的，或在本进程获知前已结束",
+          'MCP server "{server}" has no task "{task_id}": the task was not started by this run, or it ended before this process learned of it',
           { server: this.server, task_id },
         ),
       );
@@ -158,7 +161,7 @@ export class McpTaskBridge {
       await this.report(task_id, outcome.status, statusMessage, session_id);
     } catch (cause) {
       this.log.warn(
-        this.t("[mcp] 「{server}」的任务「{task_id}」结束时没有给出结果：{why}", {
+        this.t('[mcp] task "{task_id}" of "{server}" ended without an outcome: {why}', {
           server: this.server,
           task_id,
           why: describe(cause),
@@ -189,7 +192,7 @@ export class McpTaskBridge {
       await port.deliver(session_id, notice);
     } catch (cause) {
       this.log.warn(
-        this.t("[mcp] 「{server}」的任务「{task_id}」的结束通知未能送达：{why}", {
+        this.t('[mcp] could not deliver the end of task "{task_id}" of "{server}": {why}', {
           server: this.server,
           task_id,
           why: describe(cause),

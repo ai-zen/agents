@@ -39,7 +39,7 @@ export class Mcp {
     } catch (cause) {
       this.app.log.warn(
         this.app.translator.t(
-          "[mcp] 重新读取「{cwd}」的 MCP 列表失败：{why}；这个项目继续使用上一次的那一份",
+          '[mcp] Reloading the MCP list for "{cwd}" failed: {why}; this project keeps running on the previous one',
           { cwd, why: describe(cause) },
         ),
       );
@@ -75,21 +75,23 @@ export class Mcp {
     if (entry === undefined) {
       throw new HostError(
         "mcp-server-missing",
-        this.app.translator.t("没有名为「{server_id}」的 MCP 服务器", { server_id }),
+        this.app.translator.t('There is no MCP server named "{server_id}"', { server_id }),
         { entity: "mcp_server", server_id },
       );
     }
     if (entry.server.disabled === true) {
       throw new HostError(
         "mcp-server-disabled",
-        this.app.translator.t("MCP 服务器「{server_id}」已禁用", { server_id }),
+        this.app.translator.t('MCP server "{server_id}" is disabled', { server_id }),
         { entity: "mcp_server", server_id },
       );
     }
     if (entry.server.transport === undefined) {
       throw new HostError(
         "mcp-transport-missing",
-        this.app.translator.t("MCP 服务器「{server_id}」没有配置传输方式", { server_id }),
+        this.app.translator.t('MCP server "{server_id}" has no transport configured', {
+          server_id,
+        }),
         { entity: "mcp_server", server_id },
       );
     }
@@ -106,7 +108,7 @@ export class Mcp {
     } catch (cause) {
       throw new HostError(
         "mcp-connect-failed",
-        this.app.translator.t("连接 MCP 服务器「{server_id}」失败：{why}", {
+        this.app.translator.t('Failed to connect to MCP server "{server_id}": {why}', {
           server_id,
           why: describe(cause),
         }),
@@ -144,9 +146,12 @@ async function cwdOf(
   if (row === undefined) {
     throw new HostError(
       "workspace-missing",
-      app.translator.t("无法读取项目「{workspace_id}」的 MCP 配置：存储中没有该记录", {
-        workspace_id,
-      }),
+      app.translator.t(
+        'Cannot read the MCP configuration of workspace "{workspace_id}": the store holds no such record',
+        {
+          workspace_id,
+        },
+      ),
       { entity: "workspace", workspace_id },
     );
   }

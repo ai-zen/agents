@@ -144,7 +144,7 @@ export class SqliteStore implements Store {
     } finally {
       const took = Date.now() - startedAt;
       logIfSlow(this.log, took, () =>
-        this.t("存储操作「{method}」耗时 {ms} ms", { method, ms: took }),
+        this.t('Store operation "{method}" took {ms} ms', { method, ms: took }),
       );
     }
   }

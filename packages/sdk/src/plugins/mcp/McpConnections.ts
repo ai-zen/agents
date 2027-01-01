@@ -152,7 +152,7 @@ export class McpConnections {
     } catch (cause) {
       this.app.log.warn(
         this.t(
-          "[mcp] 「{name}」在这条连接上无法承载 MCP 任务（{why}）；它的工具将不带任务支持地被调用",
+          '[mcp] "{name}" cannot carry MCP tasks on this connection ({why}); its tools are called without task support',
           {
             name,
             why: describe(cause),
@@ -194,7 +194,7 @@ export class McpConnections {
       if (manifest === undefined) {
         throw new Error(
           this.t(
-            "无法连接 MCP 服务器「{server}」：并发的建连请求返回时未提供清单，请再次调用 load_mcp",
+            'Cannot connect to MCP server "{server}": a concurrent connection request returned without a manifest, so call load_mcp again',
             { server: server.id },
           ),
         );
@@ -221,7 +221,9 @@ export class McpConnections {
       }
       if (entry.manifest === undefined) {
         throw new Error(
-          this.t("已连接 MCP 服务器「{server}」，但本次连接未返回清单", { server: server.id }),
+          this.t('Connected to MCP server "{server}", but this connection returned no manifest', {
+            server: server.id,
+          }),
         );
       }
       return entry.manifest;
@@ -260,9 +262,12 @@ export class McpConnections {
 
   private cancelledError(server_id: string): Error {
     return new Error(
-      this.t("连接 MCP 服务器「{server}」已取消：连接过程中被断开，使用时将重新连接", {
-        server: server_id,
-      }),
+      this.t(
+        'Connecting to MCP server "{server}" was cancelled: the connection was dropped while connecting, and it will reconnect when used',
+        {
+          server: server_id,
+        },
+      ),
     );
   }
 
@@ -277,7 +282,7 @@ export class McpConnections {
         reject(
           new McpConnectTimeoutError(
             this.t(
-              "连接 MCP 服务器「{server}」超时：{timeoutMs}ms 内未建立连接，请检查其传输配置（command / url / headers）",
+              'Connecting to MCP server "{server}" timed out: no connection was established within {timeoutMs}ms; check its transport configuration (command / url / headers)',
               { server: entry.name, timeoutMs },
             ),
           ),
@@ -292,7 +297,7 @@ export class McpConnections {
       if (cause instanceof McpConnectTimeoutError) {
         await this.disconnectKey(entry.key).catch((cleanupCause: unknown) => {
           this.app.log.warn(
-            this.t("[mcp] 清理超时连接「{name}」失败：{why}", {
+            this.t('[mcp] Cleaning up the timed-out connection "{name}" failed: {why}', {
               name: entry.name,
               why: describe(cleanupCause),
             }),
@@ -347,7 +352,7 @@ export class McpConnections {
         () => client.listTools(),
         (cause) =>
           this.app.log.warn(
-            this.t("[mcp] 列出「{server}」的工具失败：{why}", {
+            this.t('[mcp] Failed to list tools for "{server}": {why}', {
               server: server_id,
               why: describe(cause),
             }),
@@ -369,7 +374,7 @@ export class McpConnections {
         () => client.listResources(),
         (cause) =>
           this.app.log.warn(
-            this.t("[mcp] 列出「{server}」的资源失败：{why}", {
+            this.t('[mcp] Failed to list resources for "{server}": {why}', {
               server: server_id,
               why: describe(cause),
             }),
@@ -391,7 +396,7 @@ export class McpConnections {
         () => skillsClient.list(),
         (cause) =>
           this.app.log.warn(
-            this.t("[mcp] 列出「{server}」的技能失败：{why}", {
+            this.t('[mcp] Failed to list skills for "{server}": {why}', {
               server: server_id,
               why: describe(cause),
             }),
@@ -407,7 +412,7 @@ export class McpConnections {
         }
         if (listing.invalid.length > 0) {
           this.app.log.warn(
-            this.t("[mcp] 「{server}」提供的技能中 {count} 条无效：{entries}", {
+            this.t('[mcp] "{server}" served {count} invalid skill entr(ies): {entries}', {
               server: server_id,
               count: listing.invalid.length,
               entries: listing.invalid
@@ -448,7 +453,7 @@ export class McpConnections {
     transport.onerror = (error: Error) => {
       previousOnError?.(error);
       this.app.log.warn(
-        this.t("[mcp] 与「{server}」之间的传输出错：{why}", {
+        this.t('[mcp] Transport error for "{server}": {why}', {
           server: server_id,
           why: describe(error),
         }),
@@ -458,7 +463,7 @@ export class McpConnections {
 
   private markDisconnected(entry: ConnectionEntry): void {
     if (entry.state !== "connected") return;
-    this.app.log.warn(this.t("[mcp] MCP 服务器「{name}」已断开", { name: entry.name }));
+    this.app.log.warn(this.t('[mcp] MCP server "{name}" disconnected', { name: entry.name }));
     this.clearIdle(entry);
     entry.state = "disconnected";
     entry.client = undefined;
@@ -476,7 +481,7 @@ export class McpConnections {
       await bridge.close();
     } catch (cause) {
       this.app.log.warn(
-        this.t("[mcp] 关闭「{name}」的任务会话失败：{why}", {
+        this.t('[mcp] Closing the task session of "{name}" failed: {why}', {
           name: entry.name,
           why: describe(cause),
         }),
@@ -489,7 +494,7 @@ export class McpConnections {
       if (server.command === undefined || server.command === "") {
         throw new Error(
           this.t(
-            "MCP 服务器「{server}」的传输方式为 stdio，但未配置 command：无法连接该服务器，请在配置中补充「command」",
+            'MCP server "{server}" uses the stdio transport but has no command configured: the server cannot be connected, so add "command" to the configuration',
             { server: server.id },
           ),
         );
@@ -504,7 +509,7 @@ export class McpConnections {
     if (server.url === undefined || server.url === "") {
       throw new Error(
         this.t(
-          "MCP 服务器「{server}」的传输方式为 {transport}，但未配置 url：无法连接该服务器，请在配置中补充「url」",
+          'MCP server "{server}" uses the {transport} transport but has no url configured: the server cannot be connected, so add "url" to the configuration',
           { server: server.id, transport: server.transport },
         ),
       );
@@ -520,12 +525,16 @@ export class McpConnections {
     try {
       await client?.close();
     } catch (cause) {
-      this.app.log.warn(this.t("[mcp] 关闭 MCP client 失败：{why}", { why: describe(cause) }));
+      this.app.log.warn(
+        this.t("[mcp] Closing the MCP client failed: {why}", { why: describe(cause) }),
+      );
     }
     try {
       await transport?.close();
     } catch (cause) {
-      this.app.log.warn(this.t("[mcp] 关闭 MCP transport 失败：{why}", { why: describe(cause) }));
+      this.app.log.warn(
+        this.t("[mcp] Closing the MCP transport failed: {why}", { why: describe(cause) }),
+      );
     }
   }
 

@@ -42,14 +42,14 @@ export function formRouteOf(
   if (!advertised) {
     return {
       kind: "cancel",
-      reason: t("对方客户端在本连接上未声明表单式征询能力"),
+      reason: t("the client advertised no form elicitation capability on this connection"),
     };
   }
   const requestedSchema = elicitationSchemaOf(form.requestedSchema);
   if (requestedSchema === undefined) {
     return {
       kind: "cancel",
-      reason: t("该表单的 schema 形状无法放到 ACP 协议上"),
+      reason: t("the form's schema has a shape that cannot be put on the ACP wire"),
     };
   }
   return {
@@ -225,7 +225,7 @@ export function formFrameOf(frame: unknown): FormFrame {
   }
   const read = parsed.data.update;
   if (read.sessionUpdate !== "_form") {
-    return { kind: "broken", why: "该帧解析后不是表单更新" };
+    return { kind: "broken", why: "the frame parsed as something other than a form update" };
   }
   return { kind: "shown", session_id: parsed.data.session_id, forms: read.forms };
 }

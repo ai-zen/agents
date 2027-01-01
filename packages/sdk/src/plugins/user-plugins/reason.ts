@@ -24,61 +24,73 @@ export type StateProblem =
 export function installProblemText(id: string, problem: InstallProblem, t: Translator): string {
   switch (problem.key) {
     case "manifest-not-object":
-      return t("插件「{id}」未安装：清单不是 JSON 对象", { id });
+      return t('Plugin "{id}" was not installed: the manifest is not a JSON object', { id });
     case "manifest-id-mismatch":
       return t(
-        "插件「{id}」未安装：清单中的 id（{declared}）与目录名不一致。插件 id 以目录名为准，两者不一致时不会安装",
+        'Plugin "{id}" was not installed: the id in the manifest ({declared}) does not match the directory name. The directory name is authoritative, so the plugin is not installed when the two differ',
         { id, declared: problem.declared },
       );
     case "manifest-entry-missing":
-      return t("插件「{id}」未安装：清单缺少 entry（入口模块相对插件目录的路径，必填）", { id });
+      return t(
+        'Plugin "{id}" was not installed: the manifest is missing entry (the entry module path relative to the plugin directory; required)',
+        { id },
+      );
     case "manifest-entry-absolute":
       return t(
-        "插件「{id}」未安装：清单中的 entry「{entry}」是绝对路径，必须使用相对插件目录的路径",
+        'Plugin "{id}" was not installed: the entry "{entry}" in the manifest is an absolute path; it must be relative to the plugin directory',
         {
           id,
           entry: problem.entry,
         },
       );
     case "manifest-entry-outside":
-      return t("插件「{id}」未安装：清单中的 entry「{entry}」指向插件目录之外", {
-        id,
-        entry: problem.entry,
-      });
+      return t(
+        'Plugin "{id}" was not installed: the entry "{entry}" in the manifest points outside the plugin directory',
+        {
+          id,
+          entry: problem.entry,
+        },
+      );
     case "manifest-requires-invalid":
-      return t("插件「{id}」未安装：清单中的 requires 必须是插件 id 列表（字符串数组）", { id });
+      return t(
+        'Plugin "{id}" was not installed: requires in the manifest must be a list of plugin ids (an array of strings)',
+        { id },
+      );
     case "manifest-missing":
-      return t("插件「{id}」未安装：该目录中没有 plugin.json", { id });
+      return t('Plugin "{id}" was not installed: this directory has no plugin.json', { id });
     case "manifest-unreadable":
-      return t("插件「{id}」未安装：无法读取「{file}」：{why}", {
+      return t('Plugin "{id}" was not installed: could not read "{file}": {why}', {
         id,
         file: problem.file,
         why: problem.why,
       });
     case "manifest-not-json":
-      return t("插件「{id}」未安装：「{file}」不是有效的 JSON：{why}", {
+      return t('Plugin "{id}" was not installed: "{file}" is not valid JSON: {why}', {
         id,
         file: problem.file,
         why: problem.why,
       });
     case "entry-unloadable":
-      return t("插件「{id}」未安装：无法加载入口「{entry}」：{why}", {
+      return t('Plugin "{id}" was not installed: could not load the entry "{entry}": {why}', {
         id,
         entry: problem.entry,
         why: problem.why,
       });
     case "entry-not-install":
       return t(
-        "插件「{id}」未安装：「{entry}」的默认导出不是 install(app) 函数，也不是包含 install 函数的对象",
+        'Plugin "{id}" was not installed: the default export of "{entry}" is not an install(app) function, nor an object containing an install function',
         { id, entry: problem.entry },
       );
     case "id-is-factory":
-      return t("插件「{id}」未安装：该 id 已是出厂插件，用户目录中的同名插件不会覆盖它", { id });
+      return t(
+        'Plugin "{id}" was not installed: that id is already a factory plugin, so the plugin with the same name in the user directory does not replace it',
+        { id },
+      );
     case "install-threw":
-      return t("插件「{id}」未安装：{why}", { id, why: problem.why });
+      return t('Plugin "{id}" was not installed: {why}', { id, why: problem.why });
     case "requires-missing":
       return t(
-        "插件「{id}」未安装：它依赖的插件「{needs}」未安装（当前层级没有该插件、已被禁用，或加载失败）",
+        'Plugin "{id}" was not installed: the required plugin "{needs}" is not installed (this layer has no such plugin, it is disabled, or it failed to load)',
         { id, needs: problem.needs },
       );
   }
@@ -87,11 +99,11 @@ export function installProblemText(id: string, problem: InstallProblem, t: Trans
 export function stateProblemText(problem: StateProblem, t: Translator): string {
   switch (problem.key) {
     case "state-unreadable":
-      return t("无法读取「{file}」：{why}", { file: problem.file, why: problem.why });
+      return t('Could not read "{file}": {why}', { file: problem.file, why: problem.why });
     case "state-not-json":
-      return t("「{file}」不是有效的 JSON：{why}", { file: problem.file, why: problem.why });
+      return t('"{file}" is not valid JSON: {why}', { file: problem.file, why: problem.why });
     case "state-wrong-shape":
-      return t(`「{file}」的结构不符合要求：应为 { "disabled": ["id", …] }`, {
+      return t('"{file}" has an invalid structure: expected { "disabled": ["id", …] }', {
         file: problem.file,
       });
   }

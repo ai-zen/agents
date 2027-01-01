@@ -48,17 +48,22 @@ export async function auto_title(app: TitleDeps, session_id: string): Promise<vo
     const outcome = await retitle(app, session_id);
     if (outcome.name === null) {
       app.log.warn(
-        t("无法为会话「{session_id}」起名：{why}", { session_id, why: titleWhyOf(outcome.why, t) }),
+        t('Cannot title session "{session_id}": {why}', {
+          session_id,
+          why: titleWhyOf(outcome.why, t),
+        }),
       );
     }
   } catch (cause) {
-    app.log.warn(t("无法为会话「{session_id}」起名：{why}", { session_id, why: describe(cause) }));
+    app.log.warn(
+      t('Cannot title session "{session_id}": {why}', { session_id, why: describe(cause) }),
+    );
   }
 }
 
 function titleWhyOf(why: "model-gave-nothing" | "row-changed", t: Translator): string {
-  if (why === "model-gave-nothing") return t("模型没有给出名称");
-  return t("该会话的行记录在起名期间变了");
+  if (why === "model-gave-nothing") return t("the model gave no name");
+  return t("the session's row changed while it was being titled");
 }
 
 export async function retitle(app: TitleDeps, session_id: string): Promise<TitleOutcome> {
@@ -66,9 +71,12 @@ export async function retitle(app: TitleDeps, session_id: string): Promise<Title
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法识别会话「{session_id}」：存储中没有该记录，无法生成名称", {
-        session_id,
-      }),
+      app.translator.t(
+        'Cannot identify session "{session_id}": the store holds no such record, so no name can be generated',
+        {
+          session_id,
+        },
+      ),
       { entity: "session", session_id },
     );
   }
@@ -112,15 +120,18 @@ async function draft(app: TitleDeps, row: SessionRow): Promise<string> {
           provider_session_id: row.id,
           settings,
         })
-      : modelById(app, naming, app.translator.t("配置中的 naming_model"), null, row.id);
+      : modelById(app, naming, app.translator.t("naming_model in the configuration"), null, row.id);
   const model = resolved.model;
 
   if (!(model instanceof EndpointModel)) {
     throw new HostError(
       "model-not-completable",
       app.translator.t(
-        "无法为会话「{session_id}」生成名称：解析出的模型（{model_id}）不支持非流式请求",
-        { session_id: row.id, model_id: row.model_id ?? app.translator.t("会话未指定 model_id") },
+        'Cannot name session "{session_id}": the resolved model ({model_id}) does not support non-streaming requests',
+        {
+          session_id: row.id,
+          model_id: row.model_id ?? app.translator.t("the session names no model_id"),
+        },
       ),
       { entity: "session", session_id: row.id },
     );

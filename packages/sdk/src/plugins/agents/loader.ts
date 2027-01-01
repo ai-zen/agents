@@ -51,11 +51,14 @@ export async function readOne(
     parsed = JSON.parse(await readFile(file, "utf8"));
   } catch (cause) {
     const silent = missingIsSilent && (cause as NodeJS.ErrnoException).code === "ENOENT";
-    if (!silent) log.warn(t("无法读取助手定义「{file}」：{why}", { file, why: describe(cause) }));
+    if (!silent)
+      log.warn(
+        t('Could not read agent definition "{file}": {why}', { file, why: describe(cause) }),
+      );
     return undefined;
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    log.warn(t("无法读取助手定义「{file}」：该文件的内容不是 JSON 对象", { file }));
+    log.warn(t('Could not read agent definition "{file}": it is not a JSON object', { file }));
     return undefined;
   }
 
@@ -72,7 +75,12 @@ export async function readOne(
     try {
       await writeJsonFile(file, stamped(document));
     } catch (cause) {
-      log.warn(t("无法写回迁移后的助手定义「{file}」：{why}", { file, why: describe(cause) }));
+      log.warn(
+        t('Could not write back the migrated agent definition "{file}": {why}', {
+          file,
+          why: describe(cause),
+        }),
+      );
     }
   }
   const name = basename(file, ".json");
@@ -80,7 +88,7 @@ export async function readOne(
   if (self !== undefined && self !== name) {
     log.warn(
       t(
-        "无法读取助手定义「{file}」：该定义自称「{self}」，而定义的 id 就是文件名「{name}」（agents/<id>.json）",
+        'Could not read agent definition "{file}": it calls itself "{self}", while a definition\'s id is its file name "{name}" (agents/<id>.json)',
         { file, self, name },
       ),
     );
@@ -137,7 +145,13 @@ export function reportUnknownFields(
       keys,
       unknownSaid.get(file),
       (key) => key,
-      (key) => log.warn(t("无法读取助手定义「{file}」的 {key}：是未知字段，已忽略", { file, key })),
+      (key) =>
+        log.warn(
+          t('Cannot read {key} of agent definition "{file}": unknown field, ignored', {
+            file,
+            key,
+          }),
+        ),
     ),
   );
 }
@@ -154,7 +168,7 @@ function modelParamsOf(value: unknown, file: string, log: Log, t: Translator): A
   if (typeof value !== "object" || Array.isArray(value)) {
     log.warn(
       t(
-        "无法使用助手定义「{file}」的「model_params」：写入的不是对象，因此该定义下的会话不设默认思考档位",
+        'Cannot use "model_params" of agent definition "{file}": it is not an object, so sessions under that definition have no default thinking level',
         { file },
       ),
     );
@@ -165,7 +179,7 @@ function modelParamsOf(value: unknown, file: string, log: Log, t: Translator): A
   if (typeof level !== "string" || !isReasoningLevel(level)) {
     log.warn(
       t(
-        "无法读取助手定义「{file}」的 model_params.reasoning_level：实际写入的是 {wrote}，不是内核支持的思考档位（{levels}），因此该字段不生效",
+        'Cannot read model_params.reasoning_level of agent definition "{file}": it was written as {wrote}, which is not a thinking level the kernel supports ({levels}), so that field has no effect',
         { file, wrote: wroteOf(level), levels: REASONING_LEVELS.join("、") },
       ),
     );

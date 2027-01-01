@@ -93,10 +93,13 @@ export class PeerSessions {
     const sent = await this.post({ from: input.from, to: row.id, content: input.prompt });
     if (!sent.ok) {
       this.app.log.warn(
-        this.app.translator.t("对等会话「{id}」已创建，但发给它的那一句没有投递成功：{why}", {
-          id: row.id,
-          why: rejectWhyOf(sent.reason, this.app.translator.t),
-        }),
+        this.app.translator.t(
+          'Peer session "{id}" was created but its prompt was not delivered: {why}',
+          {
+            id: row.id,
+            why: rejectWhyOf(sent.reason, this.app.translator.t),
+          },
+        ),
       );
     }
 
@@ -256,7 +259,7 @@ function refusalOf(cause: unknown): PeerSessionSendRejectReason | undefined {
 }
 
 export function rejectWhyOf(reason: PeerSessionSendRejectReason, t: Translator): string {
-  if (reason === "gone") return t("该会话已不存在");
-  if (reason === "paused") return t("该会话已暂停受理新消息");
-  return t("该会话此时收不了消息");
+  if (reason === "gone") return t("that session is gone");
+  if (reason === "paused") return t("that session is not taking new messages right now");
+  return t("that session cannot take the message at this moment");
 }

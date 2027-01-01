@@ -122,7 +122,7 @@ export async function handoffDir(store: Store, row: SessionRow, t: Translator): 
     throw new HostError(
       "workspace-missing",
       t(
-        "无法为会话「{session_id}」生成交接文档：该会话指向项目「{workspace_id}」，而该项目已不存在",
+        'Cannot write a handoff document for session "{session_id}": the session points at workspace "{workspace_id}", and that workspace no longer exists',
         { session_id: row.id, workspace_id: row.workspace_id },
       ),
       { entity: "workspace", workspace_id: row.workspace_id, session_id: row.id },
@@ -154,7 +154,7 @@ export class HandoffCancelledError extends Error {
 
 export class HandoffInterruptedError extends Error {
   constructor(t: Translator) {
-    super(t("本轮被中止"));
+    super(t("this round was aborted"));
     this.name = "HandoffInterruptedError";
   }
 }

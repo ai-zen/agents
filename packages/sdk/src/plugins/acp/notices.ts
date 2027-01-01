@@ -51,7 +51,9 @@ function noticeUpdatesOf(record: Record<string, unknown>, t: Translator, log: Lo
     return [];
   }
   if (message === "") {
-    log.warn(t("[acp] 没有正文的通知（code {code}）无法作为 ACP 通知发出", { code }));
+    log.warn(
+      t('[acp] a notice with no message cannot go out as an ACP notice (code "{code}")', { code }),
+    );
     return [];
   }
   return [

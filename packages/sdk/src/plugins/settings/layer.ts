@@ -51,7 +51,7 @@ export class Layer {
       text = await this.file.read();
     } catch (cause) {
       this.markBroken(
-        this.t("无法读取「{file}」：{why}", { file: this.where, why: describe(cause) }),
+        this.t('Could not read "{file}": {why}', { file: this.where, why: describe(cause) }),
       );
       return;
     }
@@ -70,7 +70,7 @@ export class Layer {
     if (!parsed.ok) {
       const { source, params, line, column } = parsed.error;
       this.markBroken(
-        this.t("无法读取「{file}」：{why}（第 {line} 行、第 {column} 列）", {
+        this.t('Could not read "{file}": {why} (line {line}, column {column})', {
           file: this.where,
           why: this.t(source, params),
           line,
@@ -81,7 +81,7 @@ export class Layer {
     }
     if (parsed.root.kind !== "object") {
       this.markBroken(
-        this.t("无法读取「{file}」：该文档是 {kind}，不是 JSON 对象", {
+        this.t('Could not read "{file}": the document is a {kind}, not a JSON object', {
           file: this.where,
           kind: parsed.root.kind,
         }),
@@ -121,7 +121,7 @@ export class Layer {
       await this.file.write(text);
     } catch (cause) {
       this.log.warn(
-        this.t("无法写回迁移后的设置文件「{file}」：{why}", {
+        this.t('Could not write back the migrated settings file "{file}": {why}', {
           file: this.where,
           why: describe(cause),
         }),
@@ -134,7 +134,7 @@ export class Layer {
     if (this.trouble !== undefined) {
       throw new HostError(
         "config-unreadable",
-        this.t("未写入任何内容：{why}", { why: this.t(this.trouble) }),
+        this.t("Nothing was written: {why}", { why: this.t(this.trouble) }),
       );
     }
 
@@ -167,7 +167,10 @@ export class Layer {
       (key) => key,
       (key) =>
         this.log.warn(
-          this.t("无法读取「{file}」的 {key}：是未知字段，已忽略", { file: this.where, key }),
+          this.t('Cannot read {key} of "{file}": unknown field, ignored', {
+            file: this.where,
+            key,
+          }),
         ),
     );
   }
@@ -211,7 +214,7 @@ export class Layer {
     this.badWarned = new Map(this.badWarned).set(entry.key, raw);
     this.log.warn(
       this.t(
-        "无法使用「{file}」中的 {key}：该设置项{requirement}，改为使用其默认值（写入的是 {raw}）",
+        'Cannot use {key} of "{file}": this setting{requirement}, so its default is in force (wrote {raw})',
         {
           file: this.where,
           key: entry.key,

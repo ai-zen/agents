@@ -48,7 +48,9 @@ export class FormBridge {
     if (shown.kind === "other") return;
     if (shown.kind === "broken") {
       this.deps.log.warn(
-        this.deps.t("[acp] 无法从一次更新中读出表单：{why}", { why: this.deps.t(shown.why) }),
+        this.deps.t("[acp] cannot read the forms in an update: {why}", {
+          why: this.deps.t(shown.why),
+        }),
       );
       return;
     }
@@ -72,7 +74,7 @@ export class FormBridge {
     const route = formRouteOf(form, this.advertised, this.deps.t);
     if (route.kind === "cancel") {
       this.deps.log.warn(
-        this.deps.t("[acp] 客户端的请求表单「{form_id}」按取消处理：{why}", {
+        this.deps.t('[acp] form "{form_id}" is answered "cancel" here: {why}', {
           form_id: form.id,
           why: route.reason,
         }),
@@ -91,9 +93,12 @@ export class FormBridge {
             const answer = formAnswerOf(response);
             if (answer === undefined) {
               this.deps.log.warn(
-                this.deps.t("[acp] 表单「{form_id}」的答复里有一个无法交还宿主的取值", {
-                  form_id: form.id,
-                }),
+                this.deps.t(
+                  '[acp] the answer for form "{form_id}" holds a value that cannot go back to the host',
+                  {
+                    form_id: form.id,
+                  },
+                ),
               );
               this.deps.track(this.answerForm(form.id, { action: "cancel" }));
               return;
@@ -103,7 +108,7 @@ export class FormBridge {
           (cause: unknown) => {
             if (controller.signal.aborted) return;
             this.deps.log.warn(
-              this.deps.t("[acp] 向客户端请求表单「{form_id}」失败：{why}", {
+              this.deps.t('[acp] cannot ask the client for form "{form_id}": {why}', {
                 form_id: form.id,
                 why: describe(cause),
               }),
@@ -119,7 +124,7 @@ export class FormBridge {
       await this.deps.forms.answer(form_id, answer);
     } catch (cause) {
       this.deps.log.warn(
-        this.deps.t("[acp] 答复表单「{form_id}」失败：{why}", {
+        this.deps.t('[acp] cannot answer form "{form_id}": {why}', {
           form_id,
           why: describe(cause),
         }),

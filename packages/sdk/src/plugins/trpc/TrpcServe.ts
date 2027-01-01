@@ -110,15 +110,17 @@ export class TrpcServe {
     this.listening = listening;
 
     const t = app.translator.t;
-    app.log.info(t("正在监听 {url}", { url }));
+    app.log.info(t("listening on {url}", { url }));
     // 下面几行要等绑完才知道端口。
-    app.log.info(t("版本：{version}", { version: app.versions.host }));
-    app.log.info(t("发现文件：{file}", { file: app.paths.hostFile }));
-    app.log.info(t("日志目录：{dir}", { dir: app.paths.logs }));
+    app.log.info(t("version: {version}", { version: app.versions.host }));
+    app.log.info(t("discovery file: {file}", { file: app.paths.hostFile }));
+    app.log.info(t("logs: {dir}", { dir: app.paths.logs }));
     app.log.info(
       local
-        ? t("令牌文件：{file}", { file: app.paths.tokenFile })
-        : t("用「agents-host token create --note <说明>」生成一份令牌，再把它交给要连接的设备"),
+        ? t("credential file: {file}", { file: app.paths.tokenFile })
+        : t(
+            'Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects',
+          ),
     );
 
     if (options.relay !== undefined) {
@@ -146,7 +148,7 @@ function lifecycleMissing(app: Pick<App, "translator">): HostError {
   return new HostError(
     "lifecycle-missing",
     app.translator.t(
-      "该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程",
+      'This host does not support "host.shutdown": it was started without a lifecycle port, so the process cannot be stopped or upgraded',
     ),
     { procedure: "host.shutdown" },
   );

@@ -14,7 +14,7 @@ export function databaseArchivedNotice(archived: ArchivedDatabase, t: Translator
     code: DATABASE_ARCHIVED_NOTICE_CODE,
     duration_ms: null,
     message: t(
-      "数据库格式已升级：「{file}」中的旧数据库已归档到「{archived}」，新数据库为空（旧历史未迁移）",
+      'The database format was upgraded: the old database in "{file}" was archived to "{archived}", and the new database is empty (the old history was not migrated)',
       { file: archived.file, archived: archived.archived },
     ),
   };

@@ -94,7 +94,7 @@ export async function translated(
       session_id === undefined ? undefined : { session_id, terminals },
     );
   } catch (cause) {
-    log.warn(t("[acp] 翻译一次更新失败：{why}", { why: describe(cause) }));
+    log.warn(t("[acp] cannot translate an update: {why}", { why: describe(cause) }));
     return [acpFrameOf(frame)];
   }
 
@@ -113,7 +113,7 @@ function acpFrameOf(frame: unknown, update?: AcpUpdate): UpdateSessionNotificati
 }
 
 function whichOf(what: "create" | "resume", t: Translator): string {
-  return what === "create" ? t("创建会话") : t("继续会话");
+  return what === "create" ? t("create a session") : t("resume a session");
 }
 
 export function refuseUnsupportedInputs(
@@ -128,17 +128,20 @@ export function refuseUnsupportedInputs(
   const servers = params.mcpServers ?? [];
   if (servers.length > 0) {
     throw invalidParams(
-      t("无法{what}：本宿主不连接任何 MCP 服务器，无法接受传入的 {count} 个", {
-        what: which,
-        count: servers.length,
-      }),
+      t(
+        "Cannot {what}: this host connects to no MCP servers, it cannot take the {count} it was given",
+        {
+          what: which,
+          count: servers.length,
+        },
+      ),
     );
   }
   const dirs = params.additionalDirectories ?? [];
   if (dirs.length > 0) {
     throw invalidParams(
       t(
-        "无法{what}：本宿主没有额外的工作区根目录，一个会话只属于它创建时所在的那个目录（传入的是 {count} 个 additionalDirectories）",
+        "Cannot {what}: this host has no extra workspace roots, a session belongs to the one directory it was made in (it was given {count} additionalDirectories)",
         { what: which, count: dirs.length },
       ),
     );
@@ -153,12 +156,12 @@ export async function systemPromptTextOf(
   const which = whichOf(what, t);
   if (system_prompt === undefined || system_prompt === null) return undefined;
   if (typeof system_prompt !== "object" || Array.isArray(system_prompt)) {
-    throw invalidParams(t("无法{what}：system_prompt 必须是对象", { what: which }));
+    throw invalidParams(t("Cannot {what}: system_prompt has to be an object", { what: which }));
   }
   const { mode, content } = system_prompt as { mode?: unknown; content?: unknown };
   if (mode !== "append") {
     throw invalidParams(
-      t("无法{what}：本 agent 只接受「append」模式的 system_prompt，不接受 {mode}", {
+      t('Cannot {what}: this agent takes system_prompt in "append" mode only, not {mode}', {
         what: which,
         mode: JSON.stringify(mode),
       }),
@@ -166,7 +169,9 @@ export async function systemPromptTextOf(
   }
   if (!Array.isArray(content) || content.length === 0) {
     throw invalidParams(
-      t("无法{what}：system_prompt.content 是空的，它至少需要一个文本块", { what: which }),
+      t("Cannot {what}: system_prompt.content is empty — it needs at least one text block", {
+        what: which,
+      }),
     );
   }
   for (const block of content) {
@@ -174,7 +179,7 @@ export async function systemPromptTextOf(
       typeof block === "object" && block !== null ? (block as { type?: unknown }).type : undefined;
     if (type !== "text") {
       throw invalidParams(
-        t("无法{what}：本 agent 的 system_prompt.content 只接受文本块，不接受 {kind}", {
+        t("Cannot {what}: this agent takes text blocks in system_prompt.content only, not {kind}", {
           what: which,
           kind: JSON.stringify(type),
         }),
@@ -185,14 +190,18 @@ export async function systemPromptTextOf(
     content,
     () => {
       throw invalidParams(
-        t("无法{what}：本 agent 的 system_prompt.content 只接受文本块", { what: which }),
+        t("Cannot {what}: this agent takes text blocks in system_prompt.content only", {
+          what: which,
+        }),
       );
     },
     t,
   );
 
   if (typeof folded !== "string") {
-    throw invalidParams(t("无法{what}：system_prompt.content 没有归并成单一文本", { what: which }));
+    throw invalidParams(
+      t("Cannot {what}: system_prompt.content did not fold into a single text", { what: which }),
+    );
   }
   return folded;
 }
@@ -207,8 +216,11 @@ export function attachFailure(
   outcome: StreamOutcome | undefined,
   t: Translator,
 ): unknown {
-  const why = outcome?.kind === "lost" ? describe(outcome.cause) : t("它在输出任何数据前已关闭");
-  return new Error(t("无法连接会话「{session_id}」的更新流：{why}", { session_id, why }));
+  const why =
+    outcome?.kind === "lost" ? describe(outcome.cause) : t("it closed before outputting any data");
+  return new Error(
+    t('Cannot attach to the update stream of session "{session_id}": {why}', { session_id, why }),
+  );
 }
 
 export function failureOf(cause: unknown, params: unknown): RequestError {

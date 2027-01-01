@@ -120,9 +120,9 @@ export class Forms {
     pushSessionUpdate(this.deps.sessions, this.deps.log, {
       session_id,
       update: () => ({ sessionUpdate: "_form", forms: this.list(session_id) }),
-      what: "它的表单状态无法送达",
+      what: "its form state could not be delivered",
       fail: (id, why) =>
-        this.deps.translator.t("无法向会话「{session_id}」推送表单状态：{why}", {
+        this.deps.translator.t('Could not push form state to session "{session_id}": {why}', {
           session_id: id,
           why,
         }),
@@ -132,9 +132,12 @@ export class Forms {
   private missing(id: string): HostError {
     return new HostError(
       "form-missing",
-      this.deps.translator.t("没有 id 为 {form_id} 的表单在等待答复（可能已经答复过）", {
-        form_id: id,
-      }),
+      this.deps.translator.t(
+        'No form with id "{form_id}" is awaiting an answer (it may have been answered already)',
+        {
+          form_id: id,
+        },
+      ),
       { entity: "form", form_id: id },
     );
   }
@@ -149,12 +152,13 @@ function normalize(request: FormRequest, answer: FormAnswer, t: Translator): For
   const { properties, required } = request.requestedSchema;
 
   for (const name of required ?? []) {
-    if (!(name in content)) throw invalid(t, request.id, t("缺少字段 {name}", { name }));
+    if (!(name in content)) throw invalid(t, request.id, t("missing field {name}", { name }));
   }
 
   for (const [name, value] of Object.entries(content)) {
     const field = properties[name];
-    if (field === undefined) throw invalid(t, request.id, t("表单中没有字段 {name}", { name }));
+    if (field === undefined)
+      throw invalid(t, request.id, t("the form has no field named {name}", { name }));
     const problem = checkField(field, value, t);
     if (problem !== undefined) throw invalid(t, request.id, `${name}：${problem}`);
   }
@@ -165,26 +169,27 @@ function normalize(request: FormRequest, answer: FormAnswer, t: Translator): For
 function checkField(field: FormField, value: unknown, t: Translator): string | undefined {
   switch (field.type) {
     case "string":
-      if (typeof value !== "string") return t("应为字符串");
-      if (field.enum !== undefined && !field.enum.includes(value)) return t("不在候选值中");
-      if (field.minLength !== undefined && value.length < field.minLength) return t("长度不足");
-      if (field.maxLength !== undefined && value.length > field.maxLength) return t("超过长度上限");
+      if (typeof value !== "string") return t("must be a string");
+      if (field.enum !== undefined && !field.enum.includes(value))
+        return t("not one of the allowed values");
+      if (field.minLength !== undefined && value.length < field.minLength) return t("too short");
+      if (field.maxLength !== undefined && value.length > field.maxLength) return t("too long");
       return undefined;
     case "number":
-      if (typeof value !== "number" || !Number.isFinite(value)) return t("应为数字");
+      if (typeof value !== "number" || !Number.isFinite(value)) return t("must be a number");
       return rangeProblem(field, value, t);
     case "integer":
-      if (typeof value !== "number" || !Number.isInteger(value)) return t("应为整数");
+      if (typeof value !== "number" || !Number.isInteger(value)) return t("must be an integer");
       return rangeProblem(field, value, t);
     case "boolean":
-      return typeof value === "boolean" ? undefined : t("应为布尔值");
+      return typeof value === "boolean" ? undefined : t("must be a boolean");
     case "array": {
-      if (!Array.isArray(value)) return t("应为数组");
+      if (!Array.isArray(value)) return t("must be an array");
       if (!value.every((item) => typeof item === "string" && field.items.enum.includes(item))) {
-        return t("包含不在候选值中的项");
+        return t("contains an item that is not one of the allowed values");
       }
-      if (field.minItems !== undefined && value.length < field.minItems) return t("项数少于下限");
-      if (field.maxItems !== undefined && value.length > field.maxItems) return t("项数超过上限");
+      if (field.minItems !== undefined && value.length < field.minItems) return t("too few items");
+      if (field.maxItems !== undefined && value.length > field.maxItems) return t("too many items");
       return undefined;
     }
   }
@@ -195,15 +200,15 @@ function rangeProblem(
   value: number,
   t: Translator,
 ): string | undefined {
-  if (field.minimum !== undefined && value < field.minimum) return t("小于最小值");
-  if (field.maximum !== undefined && value > field.maximum) return t("大于最大值");
+  if (field.minimum !== undefined && value < field.minimum) return t("below the minimum");
+  if (field.maximum !== undefined && value > field.maximum) return t("above the maximum");
   return undefined;
 }
 
 function invalid(t: Translator, form_id: string, reason: string): HostError {
   return new HostError(
     "form-answer-invalid",
-    t("表单「{form_id}」的答复不符合要求：{reason}", { form_id, reason }),
+    t('The answer to form "{form_id}" does not satisfy the form: {reason}', { form_id, reason }),
     { entity: "form", form_id, reason },
   );
 }

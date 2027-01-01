@@ -5,30 +5,6 @@
       "text": "- Delivery is a high-priority message with source label `定时任务` (the host\\'s translation of \"scheduled task\")."
     },
     {
-      "file": "packages/sdk/src/plugins/acp/agent.ts",
-      "text": "[acp] 会话「{session_id}」的更新流断了（出错）：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/acp/agent.ts",
-      "text": "[acp] 会话「{session_id}」的更新流断了（已结束）：宿主结束了它，在 session/resume 之前不会再有更新"
-    },
-    {
-      "file": "packages/sdk/src/plugins/acp/agent.ts",
-      "text": "[acp] 关闭会话「{session_id}」（它从未挂上过）失败：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/acp/agent.ts",
-      "text": "[acp] 发送更新失败：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/acp/agent.ts",
-      "text": "[acp] 取消会话「{session_id}」失败：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/acp/agent.ts",
-      "text": "[acp] 读取素材「{asset_id}」的字节失败：{why}"
-    },
-    {
       "file": "packages/sdk/src/plugins/acp/dialect.ts",
       "text": "（获取字节请按素材 id 读取）"
     },
@@ -89,38 +65,6 @@
       "text": "该内容块没有可用的素材 id"
     },
     {
-      "file": "packages/sdk/src/plugins/acp/forms.ts",
-      "text": "该帧解析后不是表单更新"
-    },
-    {
-      "file": "packages/sdk/src/plugins/acp/subagentBridge.ts",
-      "text": "[acp] 上报「{parentId}」的子会话失败：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/acp/subagentBridge.ts",
-      "text": "未能上报会话的子会话「{childId}」（父会话「{parentId}」）：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/asset/Assets.ts",
-      "text": "它的上传端点无法解析"
-    },
-    {
-      "file": "packages/sdk/src/plugins/auto-refresh/index.ts",
-      "text": "在目录中新增工具、技能或 MCP 服务器后，模型何时可见"
-    },
-    {
-      "file": "packages/sdk/src/plugins/auto-refresh/index.ts",
-      "text": "工具刷新时机"
-    },
-    {
-      "file": "packages/sdk/src/plugins/crash/index.ts",
-      "text": "它的错误现场无法写入"
-    },
-    {
-      "file": "packages/sdk/src/plugins/form/registry.ts",
-      "text": "它的表单状态无法送达"
-    },
-    {
       "file": "packages/sdk/src/plugins/handoff/line.ts",
       "text": "无法读取「${where}」的 ${path}：它不是非负数，改用 ${fallback}"
     },
@@ -137,20 +81,8 @@
       "text": "工具"
     },
     {
-      "file": "packages/sdk/src/plugins/notice/Notices.ts",
-      "text": "它的通知无法送达"
-    },
-    {
       "file": "packages/sdk/src/plugins/schedules/KeepAwake.ts",
       "text": "--why=定时任务待触发"
-    },
-    {
-      "file": "packages/sdk/src/plugins/schedules/KeepAwake.ts",
-      "text": "有启用的定时任务时阻止系统进入空闲睡眠（屏幕照常可关）；关闭后完全交给系统电源设置"
-    },
-    {
-      "file": "packages/sdk/src/plugins/schedules/KeepAwake.ts",
-      "text": "防止系统睡眠"
     },
     {
       "file": "packages/sdk/src/plugins/schedules/Schedules.ts",
@@ -173,30 +105,6 @@
       "text": "助手定义"
     },
     {
-      "file": "packages/sdk/src/plugins/session/queries.ts",
-      "text": "无法打开会话「{session_id}」：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/queries.ts",
-      "text": "无法计算删除会话「{session_id}」的影响：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/queries.ts",
-      "text": "无法识别会话「{session_id}」：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/queries.ts",
-      "text": "无法读取会话「{session_id}」的历史：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/queries.ts",
-      "text": "无法读取会话「{session_id}」的排队区：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/runtime.ts",
-      "text": "无法识别会话「{session_id}」：存储中没有该记录，无法唤醒"
-    },
-    {
       "file": "packages/sdk/src/plugins/session/Session.ts",
       "text": "这条工具结果没有落盘：上一个进程在它写完之前就不在了"
     },
@@ -205,192 +113,8 @@
       "text": "客户端提示词"
     },
     {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoning_levels 中的名称"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明任何思考档位"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明该档位，已声明的档位为 {levels}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法修改会话「{session_id}」：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法撤回会话「{session_id}」的消息：该会话未在运行，请先唤醒该会话"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法清空会话「{session_id}」的排队区：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法识别会话「{session_id}」：该会话未在运行，请先唤醒该会话"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "无法读取会话「{session_id}」的能力报告：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "行记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/session/Sessions.ts",
-      "text": "运行状态"
-    },
-    {
       "file": "packages/sdk/src/plugins/session/tools.ts",
       "text": "工具变更"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "一轮结束或需要作答时，若已经十秒没有按键就在终端响铃"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "中断的回合"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "会话与助手定义均未指定时使用的模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "值守时屏蔽回话"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "单次工具调用输出提供给模型的最大字符数"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "命名模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "子会话回收"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "宿主输出内容使用的语言"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "工具输出上限"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "新会话命名使用的模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "新会话首次回复后是否自动生成会话名称"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "显示级别"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "未指定助手时使用的助手定义"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "未指定图片模型时使用的图片模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "查看子会话（值守）时，是否屏蔽该子会话对父会话的自动回话"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "空闲响铃"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "终端回复的显示级别（详细 / 简洁）"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "自动命名"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "被中断的回合是保留进下一轮请求（缺的工具结果补一条中断结果，正文写理由），还是整块丢掉"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "语言"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "迁移使用的模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "迁移模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "非主会话的叶子会话空闲多少分钟后只从内存停掉 agent（记录与历史保留）；0 表示不回收"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "默认助手定义"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "默认图片模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/core.ts",
-      "text": "默认模型"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "字符串中的转义无效"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "字符串没有结束引号"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "应为「,」或「]」"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "应为「,」或「}」"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "意外的字符 {char}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "数字无效"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "文档之后还有多余内容"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "文档意外结束"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "键之后应为「:」"
-    },
-    {
-      "file": "packages/sdk/src/plugins/settings/jsonc.ts",
-      "text": "键需要双引号"
     },
     {
       "file": "packages/sdk/src/plugins/sqlite-store/migrate.ts",
@@ -465,22 +189,6 @@
       "text": "读取 meta 表失败：${describeCause(cause)}"
     },
     {
-      "file": "packages/sdk/src/plugins/sqlite-store/openMessages.ts",
-      "text": "「{file}」中的数据库不是当前版本：其 user_version 为 {found}，当前版本为 {wanted}。请移走该文件（或将 user_version 改回 {wanted}）后重试——当前版本不会读取它，也不会自动替换。"
-    },
-    {
-      "file": "packages/sdk/src/plugins/sqlite-store/openMessages.ts",
-      "text": "「{file}」无法读取数据库结构版本：{why}。该文件保持不变（不归档，也不创建空库）—— 请先确认其来源，再决定如何处理。"
-    },
-    {
-      "file": "packages/sdk/src/plugins/sqlite-store/openMessages.ts",
-      "text": "无法使用「{file}」：它的数据库结构版本为 {version}，不是 {wanted}；已将其归档为「{archived}」，并新建了一个空库"
-    },
-    {
-      "file": "packages/sdk/src/plugins/sqlite-store/openMessages.ts",
-      "text": "无法迁移「{file}」中的旧数据库（schema_version {version} → {wanted}）：{why}；已将其归档为「{archived}」，并新建了一个空库"
-    },
-    {
       "file": "packages/sdk/src/plugins/sqlite-store/SqliteCore.ts",
       "text": "收件箱条目"
     },
@@ -497,86 +205,13 @@
       "text": "必须提供 value"
     },
     {
-      "file": "packages/sdk/src/plugins/trpc/t.ts",
-      "text": "宿主访问令牌无效"
-    },
-    {
       "file": "packages/sdk/src/plugins/user-tools/discover.ts",
       "text": " —— 该调用已被拦截，以免宿主进程退出"
     },
     {
       "file": "packages/sdk/src/plugins/user-tools/discover.ts",
-      "text": "[usertools] {path} — 加载失败 — {why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/user-tools/discover.ts",
-      "text": "[usertools] {path} — 工具名「{name}」已由 {taken} 导出；已跳过"
-    },
-    {
-      "file": "packages/sdk/src/plugins/user-tools/discover.ts",
-      "text": "[usertools] {path} — 无法识别的工具导出形式"
-    },
-    {
-      "file": "packages/sdk/src/plugins/user-tools/discover.ts",
-      "text": "[usertools] 无法读取工具目录「{dir}」：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/user-tools/discover.ts",
       "text": "评估用户工具文件时调用了 process.exit(${code ?? \"?\"})"
-    },
-    {
-      "file": "packages/sdk/src/plugins/workspace/Workspace.ts",
-      "text": "无法加载项目「{workspace_id}」的能力：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/workspace/Workspaces.ts",
-      "text": "无法打开项目「{workspace_id}」：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/workspace/Workspaces.ts",
-      "text": "无法重命名项目「{workspace_id}」：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/workspace/Workspaces.ts",
-      "text": "无法重新加载项目「{workspace_id}」：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/plugins/workspace/Workspaces.ts",
-      "text": "未找到项目「{workspace_id}」：存储中没有该记录"
-    },
-    {
-      "file": "packages/sdk/src/server-client/ensureHost.ts",
-      "text": "无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）"
     }
   ],
-  "missingTranslations": [
-    {
-      "file": "packages/sdk/src/plugins/mcp/Mcp.ts",
-      "key": "MCP 服务器「{server_id}」已禁用"
-    },
-    {
-      "file": "packages/sdk/src/plugins/mcp/Mcp.ts",
-      "key": "MCP 服务器「{server_id}」没有配置传输方式"
-    },
-    {
-      "file": "packages/sdk/src/plugins/mcp/Mcp.ts",
-      "key": "没有名为「{server_id}」的 MCP 服务器"
-    },
-    {
-      "file": "packages/sdk/src/plugins/mcp/Mcp.ts",
-      "key": "连接 MCP 服务器「{server_id}」失败：{why}"
-    },
-    {
-      "file": "packages/sdk/src/plugins/models/file.ts",
-      "key": "无法使用「{file}」中的 {key}：该字段必须是数组，已忽略（写入的是 {kind}）"
-    },
-    {
-      "file": "packages/sdk/src/plugins/search/sessionSearchTools.ts",
-      "key": "无法使用「{tool}」：该 agent 不属于任何会话"
-    },
-    {
-      "file": "packages/sdk/src/plugins/search/sessionSearchTools.ts",
-      "key": "无法使用「{tool}」：调用它的会话「{session_id}」已不存在"
-    }
-  ]
+  "missingTranslations": []
 }

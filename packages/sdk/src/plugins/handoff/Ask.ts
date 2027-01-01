@@ -57,7 +57,7 @@ export class HandoffAsk {
     const t = this.app.translator.at({ workspace_id: target.workspace_id });
     const asked = this.app.forms.askAwaitable({
       session_id: target.session_id,
-      message: t("请选择交接方式"),
+      message: t("Choose a handoff method"),
       requestedSchema: handoffModeSchema(this.app, target.workspace_id),
       blocking: false,
       buttons: [],
@@ -73,12 +73,12 @@ function handoffModeSchema(app: HandoffAskDeps, workspace_id: string | undefined
     properties: {
       mode: {
         type: "string",
-        title: t("请选择交接方式"),
+        title: t("Choose a handoff method"),
         enum: ["self", "summary", "no"],
         enumNames: [
-          t("自交接：在当前会话中继续撰写交接文档"),
-          t("独立交接：另起一次调用撰写交接文档"),
-          t("不交接：保持当前状态"),
+          t("Self handoff: continue writing the handoff document in this session"),
+          t("Separate handoff: write the handoff document in a separate call"),
+          t("No handoff: keep the session as it is"),
         ],
       },
     },

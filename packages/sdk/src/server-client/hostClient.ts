@@ -95,9 +95,12 @@ async function firstConnection(
           if (state.state === "connecting" && state.error !== null) {
             settled = true;
             reject(
-              new Error(t("无法连接宿主「{url}」：{why}", { url, why: describe(state.error) }), {
-                cause: state.error,
-              }),
+              new Error(
+                t('Cannot connect to the host "{url}": {why}', { url, why: describe(state.error) }),
+                {
+                  cause: state.error,
+                },
+              ),
             );
           }
         },

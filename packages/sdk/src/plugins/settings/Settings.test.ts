@@ -134,9 +134,11 @@ describe("那一份 settings.json", () => {
       category: "invalid-params",
       code: "input-invalid",
     });
-    await expect(settings.write("language", "fr")).rejects.toThrow(/language.*只能为 en、zh 之一/);
+    await expect(settings.write("language", "fr")).rejects.toThrow(
+      /language.*must be one of en, zh/,
+    );
     await expect(settings.write("auto_title", "yes")).rejects.toThrow(
-      /auto_title.*只能为 true 或 false/,
+      /auto_title.*must be true or false/,
     );
     expect(writes).toEqual([]);
   });
@@ -149,7 +151,9 @@ describe("不认得的键与写坏的值", () => {
     const { settings, writes } = settingsOn(text, warnings);
     await settings.load();
     settings.rows();
-    expect(warnings).toEqual(["无法读取「/data/settings.json」的 polInterval：是未知字段，已忽略"]);
+    expect(warnings).toEqual([
+      'Cannot read polInterval of "/data/settings.json": unknown field, ignored',
+    ]);
 
     await settings.load();
     await settings.write("auto_title", true);
@@ -164,7 +168,7 @@ describe("不认得的键与写坏的值", () => {
     expect(settings.read<string>("language")).toBe("en");
     expect(settings.read<boolean>("auto_title")).toBe(true);
     expect(warnings).toEqual([
-      '无法使用「/data/settings.json」中的 language：该设置项只能为 en、zh 之一，改为使用其默认值（写入的是 "fr"）',
+      'Cannot use language of "/data/settings.json": this setting must be one of en, zh, so its default is in force (wrote "fr")',
     ]);
   });
 });
@@ -180,7 +184,7 @@ describe("坏文件", () => {
     expect(settings.read<boolean>("auto_title")).toBe(false);
     expect(errors).toHaveLength(1);
     expect(errors[0]).toContain("/data/settings.json");
-    expect(errors[0]).toContain("第 3 行");
+    expect(errors[0]).toContain("line 3");
     expect(writes).toEqual([]);
   });
 

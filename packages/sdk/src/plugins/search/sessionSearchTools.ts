@@ -36,15 +36,22 @@ async function callerRowOf(app: SessionSearchDeps, ctx: ToolCallContext, tool: s
     ctx,
     tool,
     (name) =>
-      new Error(app.translator.t("无法使用「{tool}」：该 agent 不属于任何会话", { tool: name })),
+      new Error(
+        app.translator.t('Cannot use "{tool}": this agent does not belong to any session', {
+          tool: name,
+        }),
+      ),
   );
   const row = await app.sessions.row(id);
   if (row === undefined) {
     throw new Error(
-      app.translator.t("无法使用「{tool}」：调用它的会话「{session_id}」已不存在", {
-        tool,
-        session_id: id,
-      }),
+      app.translator.t(
+        'Cannot use "{tool}": the session "{session_id}" that called it no longer exists',
+        {
+          tool,
+          session_id: id,
+        },
+      ),
     );
   }
   return row;

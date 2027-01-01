@@ -9,8 +9,9 @@ export const keepAwakeSetting = {
   key: KEEP_AWAKE_SETTING,
   type: "boolean",
   default: true,
-  title: "防止系统睡眠",
-  label: "有启用的定时任务时阻止系统进入空闲睡眠（屏幕照常可关）；关闭后完全交给系统电源设置",
+  title: "Keep the system from sleeping",
+  label:
+    "While any schedule is enabled, stops the system from entering idle sleep (the display can still turn off); turn it off to leave sleep entirely to the system power settings",
 } as const;
 
 export interface AwakeCommand {
@@ -104,13 +105,17 @@ export class KeepAwake {
       this.child = undefined;
       if (code === 0 || signal !== null) return;
       this.log.info(
-        this.t("防止系统睡眠的「{command}」退出了（退出码 {code}）", {
+        this.t('The keep-awake helper "{command}" exited (exit code {code})', {
           command: awake.command,
           code: String(code),
         }),
       );
     });
-    this.log.info(this.t("已防止系统进入空闲睡眠（定时任务待触发；屏幕照常可关）"));
+    this.log.info(
+      this.t(
+        "Keeping the system out of idle sleep while schedules are pending (the display can still turn off)",
+      ),
+    );
   }
 
   release(): void {
@@ -128,7 +133,7 @@ export class KeepAwake {
 
   private logSpawnFailure(command: string, cause: unknown): void {
     this.log.info(
-      this.t("无法防止系统睡眠（启动「{command}」失败：{why}）", {
+      this.t('Cannot keep the system from sleeping (starting "{command}" failed: {why})', {
         command,
         why: cause instanceof Error ? cause.message : String(cause),
       }),

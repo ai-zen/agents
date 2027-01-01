@@ -35,7 +35,7 @@ export async function promptText(
 
   for (const block of prompt) {
     if (typeof block !== "object" || block === null) {
-      throw invalidParams(t("无法发送这一句：有一个内容块不是对象"));
+      throw invalidParams(t("Cannot send this prompt: a content block is not an object"));
     }
     const record = block as Record<string, unknown>;
     const type = record["type"];
@@ -43,7 +43,7 @@ export async function promptText(
     if (type === "text") {
       const body = record["text"];
       if (typeof body !== "string") {
-        throw invalidParams(t("无法发送这一句：文本块没有带文本"));
+        throw invalidParams(t("Cannot send this prompt: a text block carries no text"));
       }
       text += body;
       continue;
@@ -53,7 +53,9 @@ export async function promptText(
       const uri = record["uri"];
       const name = record["name"];
       if (typeof uri !== "string" || typeof name !== "string") {
-        throw invalidParams(t("无法发送这一句：resource_link 块需要同时带 uri 与 name"));
+        throw invalidParams(
+          t("Cannot send this prompt: a resource_link block needs both a uri and a name"),
+        );
       }
       if (text !== "") {
         lines.push(text);
@@ -67,19 +69,22 @@ export async function promptText(
       const data = record["data"];
       const mime = record["mimeType"];
       if (typeof data !== "string" || data === "") {
-        throw invalidParams(t("无法发送这一句：图片块没有带数据"));
+        throw invalidParams(t("Cannot send this prompt: an image block carries no data"));
       }
       if (typeof mime !== "string" || mime === "") {
-        throw invalidParams(t("无法发送这一句：图片块没有带 mimeType"));
+        throw invalidParams(t("Cannot send this prompt: an image block carries no mimeType"));
       }
 
       const bytes = base64ByteLength(data);
       if (bytes > MAX_ASSET_BYTES) {
         throw invalidParams(
-          t("无法发送这一句：单张图片为 {bytes} 字节，超过了本宿主接受的 {limit} 字节（4MB）", {
-            bytes,
-            limit: MAX_ASSET_BYTES,
-          }),
+          t(
+            "Cannot send this prompt: one image is {bytes} bytes, more than the {limit} bytes (4MB) this host takes",
+            {
+              bytes,
+              limit: MAX_ASSET_BYTES,
+            },
+          ),
         );
       }
 
@@ -89,17 +94,28 @@ export async function promptText(
     }
 
     if (type === "audio") {
-      throw invalidParams(t("无法发送这一句：本宿主没有音频内容，audio 块无法落地"));
+      throw invalidParams(
+        t(
+          'Cannot send this prompt: this host holds no audio content, so an "audio" block has nothing to become',
+        ),
+      );
     }
 
     if (type === "resource") {
-      throw invalidParams(t("无法发送这一句：本宿主不接受内嵌资源，resource 块无法落地"));
+      throw invalidParams(
+        t(
+          'Cannot send this prompt: this host takes no embedded resources, so a "resource" block has nothing to become',
+        ),
+      );
     }
 
     throw invalidParams(
-      t("无法发送这一句：本 agent 只接受 text、resource_link 与 image 块，不接受 {kind}", {
-        kind: String(type),
-      }),
+      t(
+        'Cannot send this prompt: this agent takes text, resource_link and image blocks, not "{kind}"',
+        {
+          kind: String(type),
+        },
+      ),
     );
   }
 
@@ -110,7 +126,7 @@ export async function promptText(
       .flatMap((piece) => (piece.kind === "lines" ? piece.lines : []))
       .join("\n");
     if (folded === "") {
-      throw invalidParams(t("无法发送这一句：它完全没有文本"));
+      throw invalidParams(t("Cannot send this prompt: it carries no text at all"));
     }
     return folded;
   }

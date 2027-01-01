@@ -50,7 +50,7 @@ export async function startDocument(
   };
   void runDocument(app, request).catch((cause: unknown) => {
     app.log.warn(
-      app.translator.t("无法完成会话「{session_id}」的交接：{why}", {
+      app.translator.t('Cannot finish the handoff of session "{session_id}": {why}', {
         session_id: input.session_id,
         why: describe(cause),
       }),
@@ -64,7 +64,10 @@ async function assertStartable(app: DocumentDeps, session_id: string): Promise<v
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法为会话「{session_id}」发起交接：存储中没有该记录", { session_id }),
+      app.translator.t(
+        'Cannot start a handoff for session "{session_id}": the store holds no such record',
+        { session_id },
+      ),
       {
         entity: "session",
         session_id,
@@ -75,9 +78,12 @@ async function assertStartable(app: DocumentDeps, session_id: string): Promise<v
   if (session.agent.state === "working") {
     throw new HostError(
       "handoff-busy",
-      app.translator.t("会话「{session_id}」当前无法交接：本轮仍在运行，请等待本轮结束", {
-        session_id,
-      }),
+      app.translator.t(
+        'Session "{session_id}" cannot be handed off now: a round is still running, so wait for it to end',
+        {
+          session_id,
+        },
+      ),
       { entity: "session", session_id, reason: "working" },
     );
   }
@@ -85,7 +91,7 @@ async function assertStartable(app: DocumentDeps, session_id: string): Promise<v
     throw new HostError(
       "handoff-busy",
       app.translator.t(
-        "会话「{session_id}」当前无法交接：还有 {count} 条消息在队列中等待处理，请等待其完成",
+        'Session "{session_id}" cannot be handed off now: {count} messages are still waiting in the queue, so wait for them to finish',
         { session_id, count: session.agent.inboxSize },
       ),
       { entity: "session", session_id, reason: "queued" },
@@ -125,10 +131,13 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
 
       duration_ms: null,
 
-      message: t("交接文档已写入 {path}；记忆已转移，原记忆保留为存档会话 {session_id}", {
-        path: swapped.handoffPath,
-        session_id: swapped.archived_session_id,
-      }),
+      message: t(
+        "The handoff document has been written to {path}; memory was transferred, and the previous memory is kept as the archived session {session_id}",
+        {
+          path: swapped.handoffPath,
+          session_id: swapped.archived_session_id,
+        },
+      ),
     });
   } catch (cause) {
     const cancelled = cause instanceof HandoffCancelledError;
@@ -139,7 +148,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         discardDocument: cancelled,
       }).catch((failure: unknown) => {
         app.log.warn(
-          app.translator.t("无法回退会话「{session_id}」的交接：{why}", {
+          app.translator.t('Cannot roll back the handoff of session "{session_id}": {why}', {
             session_id: request.session_id,
             why: describe(failure),
           }),
@@ -152,7 +161,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
         code: HANDOFF_CANCELLED_NOTICE_CODE,
         session_id: request.session_id,
         duration_ms: null,
-        message: t("交接已取消：本会话未产出文档"),
+        message: t("Handoff cancelled: this session produced no document"),
       });
       return;
     }
@@ -163,7 +172,7 @@ async function runDocument(app: DocumentDeps, request: DocumentRequest): Promise
       session_id: request.session_id,
 
       duration_ms: null,
-      message: t("交接失败：{reason}", { reason: describe(cause) }),
+      message: t("Handoff failed: {reason}", { reason: describe(cause) }),
     });
   } finally {
     stopWatchingRound?.();
@@ -204,7 +213,7 @@ async function pushResumeInstruction(
     });
   } catch (cause) {
     app.log.warn(
-      app.translator.t("无法推送会话「{session_id}」的继续指令：{why}", {
+      app.translator.t('Cannot push the resume instruction of session "{session_id}": {why}', {
         session_id,
         why: describe(cause),
       }),

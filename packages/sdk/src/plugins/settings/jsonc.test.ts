@@ -50,7 +50,7 @@ describe("JSONC 的读", () => {
     expect(parsed.ok).toBe(false);
     if (parsed.ok) return;
     expect(parsed.error.line).toBe(4);
-    expect(parsed.error.source).toContain("意外的字符");
+    expect(parsed.error.source).toContain("Unexpected character");
 
     const unterminated = parseJsonc('{\n  "a": "没有收尾\n}');
     expect(unterminated.ok).toBe(false);

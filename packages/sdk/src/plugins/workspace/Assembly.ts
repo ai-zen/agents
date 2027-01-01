@@ -79,7 +79,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
   const t = app.translator.t;
   const permissions = permissionsIn(
     request.permissions,
-    t("「{cwd}」的组装请求", { cwd: request.cwd }),
+    t('the assembly request of "{cwd}"', { cwd: request.cwd }),
     app.log,
     t,
   );
@@ -94,7 +94,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       });
     } catch (cause) {
       app.log.warn(
-        t("来源「{source}」未能报出「{cwd}」的候选：{why}；已跳过", {
+        t('Source "{source}" failed to report its candidates for "{cwd}": {why}; skipped', {
           source: source.id,
           cwd: request.cwd,
           why: describe(cause),
@@ -119,11 +119,14 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
       const winner = owner.get(candidate.name);
       if (winner !== source) {
         app.log.warn(
-          t("来源「{source}」：「{name}」已被来源「{winner}」占用（后登记的生效）；已丢弃", {
-            source: source.id,
-            name: candidate.name,
-            winner: winner?.id ?? t("未知"),
-          }),
+          t(
+            'Source "{source}": "{name}" is taken by source "{winner}" (later registration wins); dropped',
+            {
+              source: source.id,
+              name: candidate.name,
+              winner: winner?.id ?? t("unknown"),
+            },
+          ),
         );
         continue;
       }
@@ -170,7 +173,7 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
 
   for (const rejection of report) {
     app.log.warn(
-      t("组装时剔除了「{name}」：{why}", { name: rejection.name, why: reasonOf(rejection, t) }),
+      t('Assembly rejected "{name}": {why}', { name: rejection.name, why: reasonOf(rejection, t) }),
     );
   }
 
@@ -197,16 +200,20 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
 function reasonOf(rejection: Rejection, t: Translator): string {
   switch (rejection.why) {
     case "missing-domain":
-      return t("未安装「{domain}」域", { domain: rejection.domain });
+      return t('the "{domain}" domain is not installed', { domain: rejection.domain });
     case "image-models-missing":
-      return t("模型目录中没有图片模型");
+      return t("no image model is configured in the model catalog");
     case "model-input":
-      return t("该模型不收「{needs}」输入", { needs: rejection.needs });
+      return t('the model does not take "{needs}" input', { needs: rejection.needs });
     case "not-allowed":
-      return t("不在「{dimension}」权限的允许清单中", { dimension: rejection.dimension });
+      return t('not listed in the "{dimension}" permission allow list', {
+        dimension: rejection.dimension,
+      });
     case "denied":
-      return t("在「{dimension}」权限的禁止清单中", { dimension: rejection.dimension });
+      return t('listed in the "{dimension}" permission deny list', {
+        dimension: rejection.dimension,
+      });
     case "excluded":
-      return t("不提供给「{by}」那种组装", { by: rejection.by });
+      return t('never given to a "{by}" assembly', { by: rejection.by });
   }
 }

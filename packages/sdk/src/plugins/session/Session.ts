@@ -558,7 +558,7 @@ export class Session {
       throw new HostError(
         "input-paused",
         this.app.translator.t(
-          "无法向会话「{session_id}」投递消息：输入开关已关闭，当前不接收新消息",
+          'Cannot deliver a message to session "{session_id}": the input gate is closed and no new messages are accepted',
           { session_id: this.id },
         ),
         { entity: "session", session_id: this.id, reason: "input-paused" },
@@ -572,7 +572,7 @@ export class Session {
           throw new HostError(
             "idempotency-key-mismatch",
             this.app.translator.t(
-              "无法向会话「{session_id}」投递消息：idempotency_key「{key}」已用于另一条消息",
+              'Cannot deliver a message to session "{session_id}": idempotency_key "{key}" was already used for another message',
               { session_id: this.id, key },
             ),
             { entity: "session", session_id: this.id, field: "idempotency_key" },
@@ -600,7 +600,7 @@ export class Session {
     if (message === undefined) {
       throw new Error(
         this.app.translator.t(
-          "无法向会话「{session_id}」投递消息：该排队条目中没有可写入存储的正文",
+          'Cannot deliver a message to session "{session_id}": this queued entry carries no content that can be written to the store',
           { session_id: this.id },
         ),
       );
@@ -644,7 +644,7 @@ export class Session {
     const total = sentAt - startedAt;
     logIfSlow(this.app.log, total, () =>
       this.app.translator.t(
-        "向会话「{session_id}」投递消息耗时 {total} ms（查重 {keyed} ms、落库 {persist} ms、入队 {queue} ms）",
+        'Delivering a message to session "{session_id}" took {total} ms (dedupe {keyed} ms, persist {persist} ms, enqueue {queue} ms)',
         {
           session_id: this.id,
           total,
@@ -804,7 +804,7 @@ function assertDeliverable(
   if (typeof content === "string" && content.trim() === "") {
     throw new HostError(
       "input-invalid",
-      t("无法向会话「{session_id}」投递消息：正文为空", { session_id }),
+      t('Cannot deliver a message to session "{session_id}": the content is empty', { session_id }),
       {
         entity: "session",
         session_id,
@@ -824,11 +824,14 @@ function assertAssetCount(
   if (count <= MAX_ASSETS_PER_MESSAGE) return;
   throw new HostError(
     "asset-count-exceeded",
-    t("无法向会话「{session_id}」投递消息：单条消息最多包含 {max} 张图片，该消息包含 {count} 张", {
-      session_id,
-      max: MAX_ASSETS_PER_MESSAGE,
-      count,
-    }),
+    t(
+      'Cannot deliver a message to session "{session_id}": a single message may carry at most {max} images, and this one carries {count}',
+      {
+        session_id,
+        max: MAX_ASSETS_PER_MESSAGE,
+        count,
+      },
+    ),
     { entity: "session", session_id, field: "content", max: MAX_ASSETS_PER_MESSAGE, count },
   );
 }

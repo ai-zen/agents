@@ -76,9 +76,9 @@ export class Notices {
     pushSessionUpdate(this.app.sessions, this.app.log, {
       session_id,
       update: () => ({ sessionUpdate: "_notice", notice: row }),
-      what: "它的通知无法送达",
+      what: "its notice could not be delivered",
       fail: (id, why) =>
-        this.app.translator.t("无法向会话「{session_id}」推送通知：{why}", {
+        this.app.translator.t('Could not push a notice to session "{session_id}": {why}', {
           session_id: id,
           why,
         }),

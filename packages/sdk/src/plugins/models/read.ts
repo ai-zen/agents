@@ -150,7 +150,7 @@ function reportUnknownOf(
     (item) => item.cell,
     (item) => {
       log.warn(
-        t("无法读取「{id}」的 {cell}：是未知字段，已忽略", {
+        t('Cannot read {cell} of "{id}": unknown field, ignored', {
           id: item.id,
           cell: `${group}[${item.at}].${item.key}`,
         }),
@@ -170,7 +170,7 @@ function visibilityOf(
   if (isOneOf(value, REASONING_VISIBILITIES)) return value;
   log.warn(
     t(
-      "无法使用模型「{model_id}」的「reasoning_visibility」：该字段只取 {allowed} 之一，因此该模型不声明推理可见性（写入的是 {wrote}）",
+      'Cannot use "reasoning_visibility" of model "{model_id}": it takes {allowed} only, so the model\'s declaration carries no visibility (wrote {wrote})',
       {
         model_id,
         allowed: REASONING_VISIBILITIES.join("、"),
@@ -200,7 +200,7 @@ function endpointHeadersOf(
   if (typeof value !== "object" || Array.isArray(value)) {
     log.warn(
       t(
-        "无法使用端点「{endpoint_id}」的「headers」：配置写入的不是对象，因此该端点的请求不带这些请求头",
+        'Cannot use "headers" of endpoint "{endpoint_id}": the configuration writes something that is not an object, so that endpoint\'s requests go without those headers',
         {
           endpoint_id,
         },
@@ -212,10 +212,13 @@ function endpointHeadersOf(
   for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
     if (typeof entry !== "string") {
       log.warn(
-        t("无法使用端点「{endpoint_id}」的请求头「{key}」：该值不是字符串，因此不发送该请求头", {
-          endpoint_id,
-          key,
-        }),
+        t(
+          'Cannot use header "{key}" of endpoint "{endpoint_id}": its value is not a string, so that header is not sent',
+          {
+            endpoint_id,
+            key,
+          },
+        ),
       );
       continue;
     }
@@ -234,7 +237,7 @@ function endpointSessionHeaderOf(
   if (typeof value === "string") return value === "" ? undefined : value;
   log.warn(
     t(
-      "无法使用端点「{endpoint_id}」的「provider_session_header」：配置写入的是 {kind}，不是请求头名称，因此不发送会话头",
+      'Cannot use "provider_session_header" of endpoint "{endpoint_id}": the configuration writes a {kind} instead of a header name, so no session header is sent',
       {
         endpoint_id,
         kind: typeof value,
@@ -254,7 +257,7 @@ function defaultParamsOf(
   if (typeof value !== "object" || Array.isArray(value)) {
     log.warn(
       t(
-        "无法使用模型「{model_id}」的「default_params」：配置写入的不是对象，因此该模型的请求不带这些默认参数",
+        'Cannot use "default_params" of model "{model_id}": the configuration writes something that is not an object, so that model\'s requests go without those defaults',
         {
           model_id,
         },

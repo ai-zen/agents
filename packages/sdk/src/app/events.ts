@@ -70,7 +70,7 @@ export function emitFact(events: Events, event: AppEvent): void {
     events.emit(event);
   } catch (cause) {
     events.log.warn(
-      events.t("「{name}」的一个订阅者抛错：{why}", { name: event.name, why: describe(cause) }),
+      events.t('A subscriber of "{name}" threw: {why}', { name: event.name, why: describe(cause) }),
     );
   }
 }

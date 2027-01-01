@@ -21,7 +21,7 @@ export function promptMessages(
 
 function promptMessage(raw: unknown, log: Log, t: Translator): AgentNS.Message | undefined {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    log.warn(t("无法读取助手定义中的一条消息：该条不是对象，已跳过"));
+    log.warn(t("Cannot read a message of the agent definition: it is not an object; skipped"));
     return undefined;
   }
   const document = raw as Record<string, unknown>;
@@ -34,7 +34,7 @@ function promptMessage(raw: unknown, log: Log, t: Translator): AgentNS.Message |
     role !== "function"
   ) {
     log.warn(
-      t("无法读取助手定义中的一条消息：它的 role 是 {role}，已跳过", {
+      t("Cannot read a message of the agent definition: its role is {role}; skipped", {
         role: JSON.stringify(role),
       }),
     );

@@ -75,7 +75,7 @@ export class Schedules {
     this.stopped = false;
     void this.tick(this.app.clock.now(), { recovered: true }).catch((cause: unknown) => {
       this.app.log.warn(
-        this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
+        this.app.translator.t("The schedule tick failed: {why}", { why: describe(cause) }),
       );
     });
   }
@@ -203,7 +203,7 @@ export class Schedules {
 
     if (late) {
       this.app.log.info(
-        this.app.translator.t("定时任务「{id}」错过的档期晚了 {ms} ms：补跑一次", {
+        this.app.translator.t('Schedule "{id}" missed its slot by {ms} ms: running it once now', {
           id: current.id,
           ms: overdue,
         }),
@@ -222,7 +222,7 @@ export class Schedules {
       status = "error";
       error = describe(cause);
       this.app.log.warn(
-        this.app.translator.t("定时任务「{id}」触发失败：{why}", {
+        this.app.translator.t('Schedule "{id}" failed to fire: {why}', {
           id: current.id,
           why: error,
         }),
@@ -245,7 +245,7 @@ export class Schedules {
       enabled: next === null || finished ? false : current.enabled,
       last_run_at: now,
       last_status: "skipped",
-      last_error: this.app.translator.t("错过预定时刻，已跳过"),
+      last_error: this.app.translator.t("Missed the scheduled time; skipped"),
       updated_at: now,
     };
   }
@@ -288,7 +288,7 @@ export class Schedules {
     const t = this.app.translator.t;
     const session_id = await this.targetSessionOf(row);
     this.app.log.info(
-      t("定时任务「{id}」到点：开始投递到会话「{session_id}」（迟到 {late} ms）", {
+      t('Schedule "{id}" is due: starting delivery to session "{session_id}" ({late} ms late)', {
         id: row.id,
         session_id,
         late: this.app.clock.now() - scheduled,
@@ -304,7 +304,7 @@ export class Schedules {
       idempotency_key: `schedule:${row.id}:${scheduled}`,
     });
     this.app.log.info(
-      t("定时任务「{id}」已投递：wake {wake} ms，push {push} ms", {
+      t('Schedule "{id}" delivered: wake {wake} ms, push {push} ms', {
         id: row.id,
         wake: afterWake - beforeWake,
         push: this.app.clock.now() - afterWake,
@@ -317,7 +317,7 @@ export class Schedules {
       if ((await this.app.sessions.row(row.target.session_id)) === undefined) {
         throw new HostError(
           "schedule-target-missing",
-          this.app.translator.t("目标会话「{session_id}」已删除", {
+          this.app.translator.t('The target session "{session_id}" was deleted', {
             session_id: row.target.session_id,
           }),
           { entity: "schedule", schedule_id: row.id },
@@ -335,7 +335,7 @@ export class Schedules {
       if (cause instanceof HostError && cause.code === "workspace-missing") {
         throw new HostError(
           "schedule-target-missing",
-          this.app.translator.t("目标工作区「{workspace_id}」已删除", {
+          this.app.translator.t('The target workspace "{workspace_id}" was deleted', {
             workspace_id: row.target.workspace_id,
           }),
           { entity: "schedule", schedule_id: row.id },
@@ -347,10 +347,14 @@ export class Schedules {
 
   private validMessage(message: string): string {
     if (message.trim() === "") {
-      throw new HostError("input-invalid", this.app.translator.t("定时任务的消息正文不能为空"), {
-        entity: "schedule",
-        field: "message",
-      });
+      throw new HostError(
+        "input-invalid",
+        this.app.translator.t("A schedule message must not be empty"),
+        {
+          entity: "schedule",
+          field: "message",
+        },
+      );
     }
     return message;
   }
@@ -360,7 +364,7 @@ export class Schedules {
       if ((await this.app.sessions.row(target.session_id)) === undefined) {
         throw new HostError(
           "session-missing",
-          this.app.translator.t("目标会话「{session_id}」不存在", {
+          this.app.translator.t('The target session "{session_id}" does not exist', {
             session_id: target.session_id,
           }),
           { entity: "session", session_id: target.session_id },
@@ -371,7 +375,7 @@ export class Schedules {
     if ((await this.app.workspaces.row(target.workspace_id)) === undefined) {
       throw new HostError(
         "workspace-missing",
-        this.app.translator.t("目标工作区「{workspace_id}」不存在", {
+        this.app.translator.t('The target workspace "{workspace_id}" does not exist', {
           workspace_id: target.workspace_id,
         }),
         { entity: "workspace", workspace_id: target.workspace_id },
@@ -380,7 +384,9 @@ export class Schedules {
     if (target.agent_id !== null && this.app.agents.get(target.agent_id) === undefined) {
       throw new HostError(
         "agent-missing",
-        this.app.translator.t("目标助手「{agent_id}」不存在", { agent_id: target.agent_id }),
+        this.app.translator.t('The target agent "{agent_id}" does not exist', {
+          agent_id: target.agent_id,
+        }),
         { entity: "agent", agent_id: target.agent_id },
       );
     }
@@ -420,7 +426,7 @@ export class Schedules {
   private invalidRule(why: string): HostError {
     return new HostError(
       "schedule-invalid-rule",
-      this.app.translator.t("定时规则无效：{why}", { why }),
+      this.app.translator.t("Invalid schedule rule: {why}", { why }),
       { entity: "schedule", field: "rule" },
     );
   }
@@ -430,7 +436,7 @@ export class Schedules {
     if (row === undefined) {
       throw new HostError(
         "schedule-missing",
-        this.app.translator.t("定时任务「{schedule_id}」不存在", { schedule_id: id }),
+        this.app.translator.t('Schedule "{schedule_id}" does not exist', { schedule_id: id }),
         { entity: "schedule", schedule_id: id },
       );
     }
@@ -464,7 +470,7 @@ export class Schedules {
       const at = this.app.clock.now();
       void this.tick(at, { recovered: this.resumedFromSuspend(at) }).catch((cause: unknown) => {
         this.app.log.warn(
-          this.app.translator.t("定时任务调度轮次失败：{why}", { why: describe(cause) }),
+          this.app.translator.t("The schedule tick failed: {why}", { why: describe(cause) }),
         );
       });
     }, wait);
@@ -482,7 +488,7 @@ export class Schedules {
     if (wall - elapsed < SUSPEND_MIN_MS) return false;
     this.app.log.info(
       this.app.translator.t(
-        "定时任务调度：检测到系统挂起（墙钟走了 {wall} ms，单调时钟走了 {mono} ms）",
+        "Scheduler: the system resumed from suspend (wall clock advanced {wall} ms, monotonic clock {mono} ms)",
         {
           wall,
           mono: elapsed,

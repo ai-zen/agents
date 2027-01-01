@@ -5,7 +5,7 @@ import { lastPromptTokens } from "../session/usage.js";
 
 export function blockedSentence(t: Translator, used: number, guard: number): string {
   return t(
-    "本次请求未发送：输入使用了 {used} tokens，超过防护阈值 {guard}。请更换模型、交接本会话或清空历史后重试。",
+    "This request was not sent: the input used {used} tokens, exceeding the guard threshold of {guard}. Switch models, hand off this session, or clear the history, then try again.",
     { used, guard },
   );
 }

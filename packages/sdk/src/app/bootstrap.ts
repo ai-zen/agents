@@ -32,17 +32,20 @@ export function configRecoveredNotice(
   t: Translator,
 ): NewNotice {
   const sentences = archived.map(({ path, archived: remains }) =>
-    t("无法读取「{path}」，已将其改名归档为「{archived}」，并写回出厂默认值", {
-      path,
-      archived: remains,
-    }),
+    t(
+      'Could not read "{path}"; it was renamed to "{archived}" for archival, and the factory default was written back',
+      {
+        path,
+        archived: remains,
+      },
+    ),
   );
   return {
     level: "warning",
     code: CONFIG_RECOVERED_NOTICE_CODE,
     duration_ms: null,
 
-    message: `${sentences.join(t("；"))}${t("。")}`,
+    message: `${sentences.join(t("; "))}${t(".")}`,
   };
 }
 
@@ -143,7 +146,7 @@ async function ensureSeedAgent(
     () => writeDefinition(path, template),
     (why, kept) =>
       deps.t(
-        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的助手定义",
+        'Could not read "{path}": {why}; it was renamed to "{archived}" for archival, and the factory default agent definition was written back',
         { path, why, archived: kept },
       ),
   );
@@ -178,7 +181,7 @@ async function ensureDefaultMcpConfig(
     () => writeJsonFile(path, seed.mcp),
     (why, kept) =>
       deps.t(
-        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的 MCP 配置",
+        'Could not read "{path}": {why}; it was renamed to "{archived}" for archival, and the factory default MCP configuration was written back',
         { path, why, archived: kept },
       ),
   );
@@ -236,10 +239,10 @@ async function readJsonFile(path: string, t: Translator): Promise<ReadOutcome> {
   try {
     parsed = JSON.parse(text);
   } catch (cause) {
-    return { kind: "broken", why: t("不是有效的 JSON：{why}", { why: describe(cause) }) };
+    return { kind: "broken", why: t("it is not valid JSON: {why}", { why: describe(cause) }) };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { kind: "broken", why: t("不是 JSON 对象") };
+    return { kind: "broken", why: t("it is not a JSON object") };
   }
   return { kind: "document", document: parsed as Record<string, unknown> };
 }

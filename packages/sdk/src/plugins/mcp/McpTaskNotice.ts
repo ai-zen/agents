@@ -32,13 +32,13 @@ export function createSessionNoticePort(
     async deliver(session_id, notice) {
       const session = await sessions.liveOf(
         session_id,
-        t("它的任务通知无法送达（没有收下它的一方）"),
+        t("its task notice cannot be delivered (there is nothing to take it)"),
       );
 
       if (session === undefined) {
         log.warn(
           t(
-            "[mcp] 「{server}」的 MCP 任务「{task_id}」已结束，但发起它的会话「{session_id}」已不在；通知被丢弃",
+            '[mcp] MCP task "{task_id}" of "{server}" ended, but session "{session_id}" that started it is gone; the notice is dropped',
             { server: notice.server, task_id: notice.task_id, session_id },
           ),
         );
@@ -54,7 +54,7 @@ export function createSessionNoticePort(
       } catch (cause) {
         log.warn(
           t(
-            "[mcp] 「{server}」的 MCP 任务「{task_id}」的通知无法送达会话「{session_id}」（{why}）；通知被丢弃",
+            '[mcp] MCP task "{task_id}" of "{server}" could not be delivered to session "{session_id}" ({why}); the notice is dropped',
             { server: notice.server, task_id: notice.task_id, session_id, why: describe(cause) },
           ),
         );
@@ -66,18 +66,18 @@ export function createSessionNoticePort(
 }
 
 function noticeText(notice: McpTaskNotice, t: Translator): string {
-  const head = t("「{server}」上的 MCP 任务 {task_id} {status}", {
+  const head = t('MCP task {task_id} on "{server}" {status}', {
     server: notice.server,
     task_id: notice.task_id,
     status: notice.status,
   });
   const reason = notice.statusMessage === undefined ? "" : `：${notice.statusMessage}`;
-  const prefix = `${head}${reason}${t("。")}`;
+  const prefix = `${head}${reason}${t(".")}`;
   if (notice.status !== "completed") return prefix;
 
   return (
     prefix +
-    t('用 {tool} 取回结果，参数为 {"server":"{server}","task_id":"{task_id}"}。', {
+    t('Get the result with {tool} and the arguments {"server":"{server}","task_id":"{task_id}"}.', {
       tool: GET_MCP_TASK_RESULT_TOOL,
       server: notice.server,
       task_id: notice.task_id,

@@ -45,7 +45,9 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   if (session_model_id !== null) {
     return at(
       app,
-      app.translator.t("会话指定的模型「{model_id}」", { model_id: session_model_id }),
+      app.translator.t('the model named by the session, "{model_id}"', {
+        model_id: session_model_id,
+      }),
       session_model_id,
       reasoning_level,
       request.provider_session_id,
@@ -55,16 +57,21 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   if (agent_id !== null && definition === undefined) {
     throw new HostError(
       "agent-missing",
-      app.translator.t("无法为该会话解析模型：数据根上没有 id 为「{agent_id}」的助手定义", {
-        agent_id,
-      }),
+      app.translator.t(
+        'Cannot resolve a model for this session: the data root has no agent definition with id "{agent_id}"',
+        {
+          agent_id,
+        },
+      ),
       { entity: "agent", agent_id },
     );
   }
   if (definition !== undefined && definition.model_id !== null) {
     return at(
       app,
-      app.translator.t("助手定义「{agent_id}」绑定的模型", { agent_id: agent_id ?? "" }),
+      app.translator.t('the model bound by agent definition "{agent_id}"', {
+        agent_id: agent_id ?? "",
+      }),
       definition.model_id,
       reasoning_level,
       request.provider_session_id,
@@ -75,7 +82,7 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   if (fallback !== null) {
     return at(
       app,
-      app.translator.t("配置中的 default_model"),
+      app.translator.t("default_model in the configuration"),
       fallback,
       reasoning_level,
       request.provider_session_id,
@@ -83,16 +90,19 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
   }
 
   const missed = [
-    app.translator.t("会话未指定模型 id"),
+    app.translator.t("the session names no model id"),
     agent_id === null
-      ? app.translator.t("也未指定助手")
-      : app.translator.t("助手定义「{agent_id}」也没有指定 model_id", { agent_id }),
+      ? app.translator.t("no agent was named either")
+      : app.translator.t('agent definition "{agent_id}" names no model_id either', { agent_id }),
   ];
   throw new HostError(
     "model-missing",
-    app.translator.t("无法为该会话解析模型：{reasons}，且配置中也没有 default_model", {
-      reasons: missed.join(app.translator.t("，")),
-    }),
+    app.translator.t(
+      "Cannot resolve a model for this session: {reasons}, and the configuration has no default_model either",
+      {
+        reasons: missed.join(app.translator.t(" and ")),
+      },
+    ),
     { entity: "model" },
   );
 }
@@ -130,7 +140,7 @@ function at(
     throw new HostError(
       "model-missing",
       app.translator.t(
-        "无法使用{source}：配置中没有 id 为「{model_id}」的模型，或该模型所在端点缺少 base_url",
+        'Cannot use {source}: the configuration has no model with id "{model_id}", or the endpoint that model belongs to has no base_url',
         { source, model_id },
       ),
       { entity: "model", model_id },
@@ -148,7 +158,7 @@ function at(
     throw new HostError(
       "model-family-unsupported",
       app.translator.t(
-        "无法使用{source}：模型「{model_id}」的 family 为「{family}」，当前版本不支持该类型，无法发送此类请求（当前版本支持 {families}）",
+        'Cannot use {source}: model "{model_id}" has family "{family}", which this version does not support, so this kind of request cannot be sent (this version supports {families})',
         { source, model_id: found.model.id, family, families: familyNames().join("、") },
       ),
       { entity: "model", model_id: found.model.id, family },
@@ -207,7 +217,7 @@ export function paramsOf(
   if (!isReasoningLevel(reasoning_level)) {
     log.warn(
       t(
-        "无法为会话模型「{model_id}」应用 reasoning_level「{level}」：内核只收 {allowed} 之一，因此本次请求不带 reasoning_level",
+        'Cannot apply reasoning_level "{level}" on session model "{model_id}": the kernel takes {allowed} only, so this request goes without reasoning_level',
         {
           model_id: found?.id ?? "none",
           level: reasoning_level,
@@ -257,7 +267,7 @@ function ignoredParam(
 ): void {
   log.warn(
     t(
-      "无法应用模型「{model_id}」的 default_params.{key}：内核只收 max_output_tokens（数字）、reasoning_level（{allowed}）、temperature（数字）与 stop（字符串数组），因此本次请求不带它（写入的是 {wrote}）",
+      'Cannot apply default_params.{key} of model "{model_id}": the kernel takes max_output_tokens (number), reasoning_level ({allowed}), temperature (number) and stop (string[]), so this request goes without it (wrote {wrote})',
       {
         model_id: found.id,
         key,

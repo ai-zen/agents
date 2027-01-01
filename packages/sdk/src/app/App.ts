@@ -232,10 +232,13 @@ export class AppCore {
         if (known.has(id)) continue;
         await this.unuse(id).catch((unuseCause: unknown) => {
           this.log.warn(
-            this.translator.t("插件「{id}」的 install 失败后回滚时，卸载内层插件也失败：{why}", {
-              id,
-              why: describe(unuseCause),
-            }),
+            this.translator.t(
+              'After plugin "{id}" failed to install, rolling back also failed to uninstall an inner plugin: {why}',
+              {
+                id,
+                why: describe(unuseCause),
+              },
+            ),
           );
         });
       }
@@ -243,10 +246,13 @@ export class AppCore {
         await plugin.uninstall?.(this as unknown as App);
       } catch (uninstallCause) {
         this.log.warn(
-          this.translator.t("插件「{id}」的 install 失败后，uninstall 也失败：{why}", {
-            id: plugin.id,
-            why: describe(uninstallCause),
-          }),
+          this.translator.t(
+            'After plugin "{id}" failed to install, its uninstall also failed: {why}',
+            {
+              id: plugin.id,
+              why: describe(uninstallCause),
+            },
+          ),
         );
       }
       scope.rollback();
@@ -309,13 +315,13 @@ export class AppCore {
     }
     const dependents = [...this.installedPlugins.values()]
       .filter((other) => other.plugin.requires?.includes(id) === true)
-      .map((other) => this.translator.t("「{id}」", { id: other.plugin.id }));
+      .map((other) => this.translator.t('"{id}"', { id: other.plugin.id }));
     if (dependents.length > 0) {
       throw new HostError(
         "plugin-in-use",
-        this.translator.t("不能卸载插件「{id}」：{dependents}依赖它", {
+        this.translator.t('Cannot uninstall plugin "{id}": {dependents} depends on it', {
           id,
-          dependents: dependents.join(this.translator.t("、")),
+          dependents: dependents.join(this.translator.t(", ")),
         }),
       );
     }
@@ -324,7 +330,7 @@ export class AppCore {
     } catch (cause) {
       throw new HostError(
         "plugin-uninstall-failed",
-        this.translator.t("插件「{id}」的 uninstall 抛出错误：{why}", {
+        this.translator.t('The uninstall of plugin "{id}" threw: {why}', {
           id,
           why: describe(cause),
         }),
@@ -478,7 +484,7 @@ export class AppCore {
         await one.plugin.uninstall?.(this as unknown as App);
       } catch (cause) {
         this.log.error(
-          this.translator.t("插件「{id}」的 uninstall 失败：{why}", {
+          this.translator.t('The uninstall of plugin "{id}" failed: {why}', {
             id,
             why: describe(cause),
           }),

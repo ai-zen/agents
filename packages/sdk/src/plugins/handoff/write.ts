@@ -61,9 +61,12 @@ export async function handoffPlan(
   if (row === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法为会话「{session_id}」生成交接文档：存储中没有该记录", {
-        session_id: request.session_id,
-      }),
+      app.translator.t(
+        'Cannot write a handoff document for session "{session_id}": the store holds no such record',
+        {
+          session_id: request.session_id,
+        },
+      ),
       { entity: "session", session_id: request.session_id },
     );
   }
@@ -116,7 +119,7 @@ async function summarize(
     throw new HostError(
       "model-not-completable",
       app.translator.t(
-        "无法为会话「{session_id}」生成交接摘要：该会话使用的模型（{model_id}）不支持非流式请求",
+        'Cannot write a handoff summary for session "{session_id}": the model this session uses ({model_id}) does not support non-streaming requests',
         { session_id: request.session_id, model_id: model.id },
       ),
       { entity: "session", session_id: request.session_id },
@@ -147,7 +150,7 @@ async function summarize(
   if (document.trim() === "") {
     throw new HandoffNotWrittenError(
       app.translator.t(
-        "未生成可用的交接文档：该次调用没有返回任何正文（未向 {handoffPath} 写入内容）",
+        "No usable handoff document was produced: the call returned no body at all (nothing was written to {handoffPath})",
         { handoffPath },
       ),
     );
@@ -169,7 +172,7 @@ async function writeBySelf(
     throw new HostError(
       "handoff-no-write-tool",
       app.translator.t(
-        "该会话无法生成交接文档：会话中没有 {toolName} 工具，无法将文档写入磁盘。未改用其他执行者继续撰写——如需单独生成摘要，请明确指定。",
+        "This session cannot produce a handoff document: it has no {toolName} tool, so the document cannot be written to disk. No other executor was used to continue writing — name a separate summary explicitly if that is what you want.",
         { toolName: WRITE_TOOL.name },
       ),
       { entity: "session", session_id: request.session_id, reason: "no-write-tool" },
@@ -219,7 +222,7 @@ async function writeBySelf(
     if (outcome === "gone") {
       throw new HandoffGoneError(
         app.translator.t(
-          "该会话已不存在：在交接轮次中被关闭或强制终止，无法继续写入该文档（{handoffPath} 中没有产出）",
+          "The session no longer exists: it was closed or forcibly terminated during the handoff round, so the document can no longer be written (nothing was produced at {handoffPath})",
           { handoffPath },
         ),
       );
@@ -274,13 +277,19 @@ function settleOutcome(
 }
 
 export async function liveSession(app: DocumentDeps, session_id: string): Promise<Session> {
-  const session = await app.sessions.liveOf(session_id, app.translator.t("它的交接文档无法写入"));
+  const session = await app.sessions.liveOf(
+    session_id,
+    app.translator.t("its handoff document cannot be written"),
+  );
   if (session === undefined) {
     throw new HostError(
       "session-missing",
-      app.translator.t("无法为会话「{session_id}」生成交接文档：该会话未在运行，请先唤醒该会话", {
-        session_id,
-      }),
+      app.translator.t(
+        'Cannot write a handoff document for session "{session_id}": the session is not running, so wake it first',
+        {
+          session_id,
+        },
+      ),
       { entity: "session", session_id, reason: "no-agent" },
     );
   }
@@ -309,14 +318,17 @@ function notWrittenError(
   const blockedReason = blocked[0];
   if (blockedReason !== undefined) {
     return new HandoffNotWrittenError(
-      t("未生成可用的交接文档：本轮请求被防护线拦截，模型无法输出任何内容——{reason}", {
-        reason: blockedReason,
-      }),
+      t(
+        "No usable handoff document was produced: this round's request was blocked by the guard line, so the model could output nothing — {reason}",
+        {
+          reason: blockedReason,
+        },
+      ),
     );
   }
   return new HandoffNotWrittenError(
     t(
-      "未生成可用的交接文档：本轮未将文档写入 {handoffPath}（模型未调用 write，或写入内容不足 {minBytes} 字节）",
+      "No usable handoff document was produced: this round did not write the document to {handoffPath} (the model never called write, or wrote fewer than {minBytes} bytes)",
       { handoffPath, minBytes },
     ),
   );
@@ -331,14 +343,19 @@ function noteDisagreement(
   t: Translator,
 ): void {
   const disk =
-    bytes === undefined ? t("磁盘上没有可用的文档") : t("磁盘上的文档为 {bytes} 字节", { bytes });
+    bytes === undefined
+      ? t("there is no usable document on disk")
+      : t("the document on disk is {bytes} bytes", { bytes });
   log.warn(
-    t("会话「{session_id}」的交接：闸门报告的是「{outcome}」，但{disk}（{path}）；以磁盘上的为准", {
-      session_id,
-      outcome,
-      disk,
-      path: handoffPath,
-    }),
+    t(
+      'Handoff of session "{session_id}": the gate reported "{outcome}" but {disk} ({path}); taking the disk as the truth',
+      {
+        session_id,
+        outcome,
+        disk,
+        path: handoffPath,
+      },
+    ),
   );
 }
 
@@ -352,7 +369,7 @@ async function persist(
   if (bytes < minBytes) {
     throw new HandoffNotWrittenError(
       t(
-        "未生成可用的交接文档：模型仅输出 {bytes} 字节，不足 {minBytes} 字节（未向 {handoffPath} 写入任何内容）",
+        "No usable handoff document was produced: the model output only {bytes} bytes, fewer than the {minBytes} required (nothing was written to {handoffPath})",
         { bytes, minBytes, handoffPath },
       ),
     );
@@ -372,10 +389,13 @@ async function writtenBytes(handoffPath: string, minBytes: number, t: Translator
     return Number(info.size);
   await unlink(handoffPath).catch(() => undefined);
   throw new HandoffNotWrittenError(
-    t("未生成可用的交接文档：磁盘上不存在 {handoffPath}，或其大小不足 {minBytes} 字节", {
-      handoffPath,
-      minBytes,
-    }),
+    t(
+      "No usable handoff document was produced: {handoffPath} does not exist on disk, or it is smaller than {minBytes} bytes",
+      {
+        handoffPath,
+        minBytes,
+      },
+    ),
   );
 }
 
