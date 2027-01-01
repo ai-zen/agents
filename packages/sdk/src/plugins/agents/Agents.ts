@@ -9,7 +9,7 @@ import { asRecord, textOf } from "../../app/document.js";
 import { stamped } from "../../app/generation.js";
 import type { RowCells } from "../../app/Rows.js";
 import { HostError } from "../../app/errors.js";
-import { translatedLog, type Translator } from "../../app/translator/index.js";
+import type { Translator } from "../../app/translator/index.js";
 import { listModels } from "../models/catalog.js";
 import { reloadDefinition } from "./reload.js";
 import {
@@ -126,12 +126,7 @@ export class Agents {
     );
     const definition = agentDefinitionWireRowOf(claims, {
       ...row,
-      ext: definitionExtOf(
-        document,
-        claims,
-        file,
-        translatedLog(this.app.log, this.app.translator.t),
-      ),
+      ext: definitionExtOf(document, claims, file, this.app.log, this.app.translator.t),
     });
     entry.folded = { claims, definition };
     return definition;
@@ -401,7 +396,7 @@ function assertModelParams(document: Record<string, unknown>, id: string, t: Tra
         'The model_params.reasoning_level of agent definition "{id}" must be one of {levels}; it was written as {wrote}',
         {
           id,
-          levels: REASONING_LEVELS.join("、"),
+          levels: REASONING_LEVELS.join(t(", ")),
           wrote: wroteOf(level),
         },
       ),

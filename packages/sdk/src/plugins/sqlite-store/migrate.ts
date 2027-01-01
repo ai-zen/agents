@@ -115,7 +115,7 @@ function migrateInboxPayload(payload: Readonly<Record<string, unknown>>): Migrat
 
 function payloadTextOf(text: string, where: string): Record<string, unknown> {
   const parsed = JSON.parse(text) as unknown;
-  if (!isRecord(parsed)) throw new Error(`${where} 的 payload 不是 JSON 对象`);
+  if (!isRecord(parsed)) throw new Error(`${where}: payload is not a JSON object`);
   return parsed;
 }
 
@@ -124,7 +124,7 @@ function migratedPayloadText(
   where: string,
   migrate: LegacyPayloadMigration,
 ): string {
-  if (typeof text !== "string") throw new Error(`${where} 的 payload 不是字符串`);
+  if (typeof text !== "string") throw new Error(`${where}: payload is not a string`);
   const payload = payloadTextOf(text, where);
   const migrated = migrate(payload);
   return migrated.changed ? JSON.stringify(migrated.value) : text;
@@ -233,7 +233,7 @@ export function migrateSchema(
     version = 11;
   }
   if (version !== targetVersion) {
-    throw new Error(`没有从 schema_version ${fromVersion} 到 ${targetVersion} 的迁移`);
+    throw new Error(`no migration from schema_version ${fromVersion} to ${targetVersion}`);
   }
   return { tables };
 }

@@ -209,19 +209,8 @@ export const zh: Record<string, string> = {
     "无法读取「{file}」：该文档是 {kind}，不是 JSON 对象",
   'Cannot read {key} of "{file}": unknown field, ignored':
     "无法读取「{file}」的 {key}：是未知字段，已忽略",
-  'Cannot use {key} of "{file}": this setting{requirement}, so its default is in force (wrote {raw})':
-    "无法使用「{file}」中的 {key}：该设置项{requirement}，改为使用其默认值（写入的是 {raw}）",
-  'Setting "{key}" does not accept the value {value}: the field{requirement}':
-    "设置「{key}」不接受值 {value}：该字段{requirement}",
   ", ": "、",
   '"{id}"': "「{id}」",
-  " must be true or false": "只能为 true 或 false",
-  " must be a number": "必须是一个数字",
-  " must be one of {values}": "只能为 {values} 之一",
-  " must be a string": "必须是一个字符串",
-  " between {min} and {max}": "，取值范围为 {min} 到 {max}",
-  " of at least {min}": "，不得小于 {min}",
-  " of at most {max}": "，不得大于 {max}",
   "Unexpected content after the document": "文档之后还有多余内容",
   "Unexpected end of the document": "文档意外结束",
   "Unexpected character {char}": "意外的字符 {char}",
@@ -425,7 +414,6 @@ export const zh: Record<string, string> = {
     "[mcp] 「{server}」的 MCP 任务「{task_id}」已结束，但发起它的会话「{session_id}」已不在；通知被丢弃",
   '[mcp] MCP task "{task_id}" of "{server}" could not be delivered to session "{session_id}" ({why}); the notice is dropped':
     "[mcp] 「{server}」的 MCP 任务「{task_id}」的通知无法送达会话「{session_id}」（{why}）；通知被丢弃",
-  'MCP task {task_id} on "{server}" {status}': "「{server}」上的 MCP 任务 {task_id} {status}",
   'Get the result with {tool} and the arguments {"server":"{server}","task_id":"{task_id}"}.':
     '用 {tool} 取回结果，参数为 {"server":"{server}","task_id":"{task_id}"}。',
   '[mcp] Cannot read "{file}": {why}; this layer contributes nothing':
@@ -527,7 +515,6 @@ export const zh: Record<string, string> = {
     '「{where}」不是当前版本的文件：当前版本写出的文件均为 "version": {generation}，但该文件里没有 "version": {generation} 这个字段。该文件可能由旧版本留下，或从别处复制而来；当前版本不会读取它，也不会自动替换：请将它移走（或将字段改回 {generation}），下次启动时会重新生成一份。',
   'Cannot uninstall plugin "{id}": {dependents} depends on it':
     "不能卸载插件「{id}」：{dependents}依赖它",
-  "no agent was named either": "也未指定助手",
   'Session "{session_id}" cannot be handed off now: a round is still running, so wait for it to end':
     "会话「{session_id}」当前无法交接：本轮仍在运行，请等待本轮结束",
   'Session "{session_id}" cannot be handed off now: {count} messages are still waiting in the queue, so wait for them to finish':
@@ -536,13 +523,10 @@ export const zh: Record<string, string> = {
     "会话「{session_id}」正在交接：请在本次交接完成后重试",
   'the model named by the session, "{model_id}"': "会话指定的模型「{model_id}」",
   "the session names no model_id": "会话未指定 model_id",
-  "the session names no model id": "会话未指定模型 id",
   "be modified": "修改",
   "Writing a project-level setting needs `workspace_id`: without it there is no way to tell which `settings.json` to change":
     "写入项目层级的设置需要提供 `workspace_id`：缺少该参数无法确定要修改哪一个 `settings.json`",
   "be deleted": "删除",
-  'agent definition "{agent_id}" names no model_id either':
-    "助手定义「{agent_id}」也没有指定 model_id",
   'the model bound by agent definition "{agent_id}"': "助手定义「{agent_id}」绑定的模型",
   'The id of agent definition "{id}" cannot be changed: the defaults, session rows and the permission lists of other definitions all refer to it by id, so renaming it would change those references too':
     "助手定义「{id}」的 id 不能修改：默认项、会话行和其他定义中的权限名单都按 id 引用它，改名会同时改变这些引用",
@@ -560,7 +544,6 @@ export const zh: Record<string, string> = {
     "助手定义「{id}」的防护阈值必须是数字：token_thresholds.guard",
   "A single image may be at most {max} bytes (4MB) and this one is {bytes} bytes; going over the limit is reported as an error rather than truncated":
     "单张图片最大 {max} 字节（4MB），当前图片为 {bytes} 字节；超出上限将直接报错，不会截断",
-  "image model {ids}": "图片模型 {ids}",
   'Image model "{id}" is built into the product (defined in code) and cannot be deleted; run reset to restore the factory definition (only image models you created yourself can be deleted)':
     "图片模型「{id}」是出厂内置的：定义在代码中，无法删除；如需恢复出厂定义，请执行 reset（只有自行创建的图片模型可以删除）",
   'The id of image model "{id}" cannot be changed: the defaults refer to image models by id, so renaming it would change those references':
@@ -607,8 +590,6 @@ export const zh: Record<string, string> = {
     "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明任何思考档位",
   'Cannot set reasoning_level "{level}" for session "{session_id}": model "{model_id}" does not declare that level; the declared levels are {levels}':
     "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明该档位，已声明的档位为 {levels}",
-  "Cannot resolve a model for this session: {reasons}, and the configuration has no default_model either":
-    "无法为该会话解析模型：{reasons}，且配置中也没有 default_model",
   'Cannot resolve a model for this session: the data root has no agent definition with id "{agent_id}"':
     "无法为该会话解析模型：数据根上没有 id 为「{agent_id}」的助手定义",
   'Cannot use {source}: model "{model_id}" has family "{family}", which this version does not support, so this kind of request cannot be sent (this version supports {families})':
@@ -748,7 +729,6 @@ export const zh: Record<string, string> = {
     "本会话不支持 system_prompt：模型「{model_id}」将 system 消息提升到请求体顶层，历史中段的 system 消息无法保持原有位置",
   "The input of this call is not valid: {why}": "本次调用的入参无效：{why}",
   "this round was aborted": "本轮被中止",
-  "model {ids}": "模型 {ids}",
   'Model "{id}" is currently on endpoint "{current}", while the factory definition puts it on endpoint "{catalog}": restoring it would move it under the endpoint provided by code':
     "模型「{id}」当前位于端点「{current}」，而出厂定义将其放在端点「{catalog}」：恢复后它会移到由代码提供的端点下",
   'Model "{id}" is built into the product: its name, family, context window and thinking levels are decided by code and the store holds no record of it, so it cannot be modified or deleted':
@@ -761,8 +741,6 @@ export const zh: Record<string, string> = {
   'watching the directory "{dir}" failed: {why}': "监听目录「{dir}」失败：{why}",
   'Endpoint "{endpoint_id}" is a built-in catalog endpoint whose models are provided by code and cannot {action}':
     "端点「{endpoint_id}」是内置目录，其上的模型由代码提供，不能{action}",
-  'Endpoint "{id}" is still referenced by {holders}: point them at another endpoint first, or delete them':
-    "端点「{id}」仍被 {holders} 引用：请先将它们改到其他端点，或删除它们",
   'Endpoint "{id}" is built into the product: it is defined in code and the store holds no record of it, so it cannot be deleted (only endpoints you created yourself can be deleted)':
     "端点「{id}」是出厂内置的：定义在代码中，存储中没有对应记录，无法删除（只有自行创建的端点可以删除）",
   'The id of endpoint "{id}" cannot be changed: models refer to endpoints by id, so renaming it would change those references':
@@ -806,7 +784,6 @@ export const zh: Record<string, string> = {
   'Waiting for the host to write "{file}"': "等待宿主生成「{file}」",
   'The host asked to be replaced by the version pinned on disk (exit code {code}); starting it again: data root "{dataRoot}"':
     "宿主请求按磁盘上记录的版本更换后重启（退出码 {code}），将重新启动：数据根「{dataRoot}」",
-  " and ": "，",
   "invalid host access token": "宿主访问令牌无效",
   "must be a string": "应为字符串",
   "not one of the allowed values": "不在候选值中",
@@ -882,4 +859,73 @@ export const zh: Record<string, string> = {
     "无法使用「{tool}」：该 agent 不属于任何会话",
   'Cannot use "{tool}": the session "{session_id}" that called it no longer exists':
     "无法使用「{tool}」：调用它的会话「{session_id}」已不存在",
+  'Could not read {path} of "{where}": it is not a non-negative number; using {fallback}':
+    "无法读取「{where}」的 {path}：它不是非负数，改用 {fallback}",
+  'This stream does not support this content: a "text" content block has no text':
+    "当前流不支持该内容：一个「text」内容块，没有文字内容",
+  "This stream does not support this content: a value that is not a content block. It should only appear in the request body when sending; history and the stream contain only text blocks and local asset blocks (to get bytes, read them by asset id)":
+    "当前流不支持该内容：一个「不是内容块」内容块。它只应出现在发送时的请求体中；历史与流中只包含文字块和本机素材块（获取字节请按素材 id 读取）",
+  "This stream does not support this content: an unrecognized content block. It should only appear in the request body when sending; history and the stream contain only text blocks and local asset blocks (to get bytes, read them by asset id)":
+    "当前流不支持该内容：一个「无法识别的内容块」内容块。它只应出现在发送时的请求体中；历史与流中只包含文字块和本机素材块（获取字节请按素材 id 读取）",
+  'This stream does not support this content: a "{kind}" content block. It should only appear in the request body when sending; history and the stream contain only text blocks and local asset blocks (to get bytes, read them by asset id)':
+    "当前流不支持该内容：一个「{kind}」内容块。它只应出现在发送时的请求体中；历史与流中只包含文字块和本机素材块（获取字节请按素材 id 读取）",
+  'asset id "{asset_id}"': "素材 id「{asset_id}」",
+  'name "{label}"': "名字「{label}」",
+  "type {mime_type}": "类型 {mime_type}",
+  "This stream does not support this content: a local asset image, the content block has no usable asset id. An ACP image block needs bytes, not an asset id":
+    "当前流不支持该内容：一张本机素材图，该内容块没有可用的素材 id。ACP 图片块需要的是字节，不是素材 id",
+  "This stream does not support this content: a local asset image ({facts}), the content block has no usable asset id. An ACP image block needs bytes, not an asset id":
+    "当前流不支持该内容：一张本机素材图（{facts}），该内容块没有可用的素材 id。ACP 图片块需要的是字节，不是素材 id",
+  "This stream does not support this content: a local asset image, could not get the bytes of that asset (it was deleted, or that lookup failed). An ACP image block needs bytes, not an asset id":
+    "当前流不支持该内容：一张本机素材图，无法取得该素材的字节（素材已被删除，或该次查询失败）。ACP 图片块需要的是字节，不是素材 id",
+  "This stream does not support this content: a local asset image ({facts}), could not get the bytes of that asset (it was deleted, or that lookup failed). An ACP image block needs bytes, not an asset id":
+    "当前流不支持该内容：一张本机素材图（{facts}），无法取得该素材的字节（素材已被删除，或该次查询失败）。ACP 图片块需要的是字节，不是素材 id",
+  "Evaluating the user tool file called process.exit({code}): the call was intercepted so the host process would not exit":
+    "评估用户工具文件时调用了 process.exit({code}) —— 该调用已被拦截，以免宿主进程退出",
+  "Evaluating the user tool file called process.exit({code}) in {file}: the call was intercepted so the host process would not exit":
+    "评估用户工具文件时调用了 process.exit({code})：{file} —— 该调用已被拦截，以免宿主进程退出",
+  "The input of this call is not valid: a value is required": "本次调用的入参无效：必须提供 value",
+  'Setting "{key}" does not accept the value {value}: the field must be true or false':
+    "设置「{key}」不接受值 {value}：该字段只能为 true 或 false",
+  'Setting "{key}" does not accept the value {value}: the field must be a number':
+    "设置「{key}」不接受值 {value}：该字段必须是一个数字",
+  'Setting "{key}" does not accept the value {value}: the field must be a number between {min} and {max}':
+    "设置「{key}」不接受值 {value}：该字段必须是一个数字，取值范围为 {min} 到 {max}",
+  'Setting "{key}" does not accept the value {value}: the field must be a number of at least {min}':
+    "设置「{key}」不接受值 {value}：该字段必须是一个数字，不得小于 {min}",
+  'Setting "{key}" does not accept the value {value}: the field must be a number of at most {max}':
+    "设置「{key}」不接受值 {value}：该字段必须是一个数字，不得大于 {max}",
+  'Setting "{key}" does not accept the value {value}: the field must be one of {values}':
+    "设置「{key}」不接受值 {value}：该字段只能为 {values} 之一",
+  'Setting "{key}" does not accept the value {value}: the field must be a string':
+    "设置「{key}」不接受值 {value}：该字段必须是一个字符串",
+  'Cannot use {key} of "{file}": this setting must be true or false, so its default is in force (wrote {raw})':
+    "无法使用「{file}」中的 {key}：该设置项只能为 true 或 false，改为使用其默认值（写入的是 {raw}）",
+  'Cannot use {key} of "{file}": this setting must be a number, so its default is in force (wrote {raw})':
+    "无法使用「{file}」中的 {key}：该设置项必须是一个数字，改为使用其默认值（写入的是 {raw}）",
+  'Cannot use {key} of "{file}": this setting must be a number between {min} and {max}, so its default is in force (wrote {raw})':
+    "无法使用「{file}」中的 {key}：该设置项必须是一个数字，取值范围为 {min} 到 {max}，改为使用其默认值（写入的是 {raw}）",
+  'Cannot use {key} of "{file}": this setting must be a number of at least {min}, so its default is in force (wrote {raw})':
+    "无法使用「{file}」中的 {key}：该设置项必须是一个数字，不得小于 {min}，改为使用其默认值（写入的是 {raw}）",
+  'Cannot use {key} of "{file}": this setting must be a number of at most {max}, so its default is in force (wrote {raw})':
+    "无法使用「{file}」中的 {key}：该设置项必须是一个数字，不得大于 {max}，改为使用其默认值（写入的是 {raw}）",
+  'Cannot use {key} of "{file}": this setting must be one of {values}, so its default is in force (wrote {raw})':
+    "无法使用「{file}」中的 {key}：该设置项只能为 {values} 之一，改为使用其默认值（写入的是 {raw}）",
+  'Cannot use {key} of "{file}": this setting must be a string, so its default is in force (wrote {raw})':
+    "无法使用「{file}」中的 {key}：该设置项必须是一个字符串，改为使用其默认值（写入的是 {raw}）",
+  "Cannot resolve a model for this session: the session names no model id, no agent was named either, and the configuration has no default_model either":
+    "无法为该会话解析模型：会话未指定模型 id，也未指定助手，且配置中也没有 default_model",
+  'Cannot resolve a model for this session: the session names no model id, agent definition "{agent_id}" names no model_id either, and the configuration has no default_model either':
+    "无法为该会话解析模型：会话未指定模型 id，助手定义「{agent_id}」也没有指定 model_id，且配置中也没有 default_model",
+  'Endpoint "{id}" is still referenced by model {models}, image model {image_models}: point them at another endpoint first, or delete them':
+    "端点「{id}」仍被 模型 {models}、图片模型 {image_models} 引用：请先将它们改到其他端点，或删除它们",
+  'Endpoint "{id}" is still referenced by model {ids}: point them at another endpoint first, or delete them':
+    "端点「{id}」仍被 模型 {ids} 引用：请先将它们改到其他端点，或删除它们",
+  'Endpoint "{id}" is still referenced by image model {ids}: point them at another endpoint first, or delete them':
+    "端点「{id}」仍被 图片模型 {ids} 引用：请先将它们改到其他端点，或删除它们",
+  'MCP task {task_id} on "{server}" {status}.': "「{server}」上的 MCP 任务 {task_id} {status}。",
+  'MCP task {task_id} on "{server}" {status}: {statusMessage}.':
+    "「{server}」上的 MCP 任务 {task_id} {status}：{statusMessage}。",
+  "{uri} ({reason})": "{uri}（{reason}）",
+  "{name}: {problem}": "{name}：{problem}",
 };

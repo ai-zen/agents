@@ -66,13 +66,18 @@ export function createSessionNoticePort(
 }
 
 function noticeText(notice: McpTaskNotice, t: Translator): string {
-  const head = t('MCP task {task_id} on "{server}" {status}', {
+  const params = {
     server: notice.server,
     task_id: notice.task_id,
     status: notice.status,
-  });
-  const reason = notice.statusMessage === undefined ? "" : `：${notice.statusMessage}`;
-  const prefix = `${head}${reason}${t(".")}`;
+  };
+  const prefix =
+    notice.statusMessage === undefined
+      ? t('MCP task {task_id} on "{server}" {status}.', params)
+      : t('MCP task {task_id} on "{server}" {status}: {statusMessage}.', {
+          ...params,
+          statusMessage: notice.statusMessage,
+        });
   if (notice.status !== "completed") return prefix;
 
   return (

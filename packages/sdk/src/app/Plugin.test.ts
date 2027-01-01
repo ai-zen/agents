@@ -14,7 +14,6 @@ import { AgentsPlugin } from "../plugins/agents/index.js";
 import { SettingsPlugin } from "../plugins/settings/index.js";
 import type { Handoff } from "../plugins/handoff/Handoff.js";
 import { testbed, type McpTestbed } from "../../test/bed.js";
-import { en } from "./translator/en.js";
 
 const opened: { readonly bed: McpTestbed; close?: () => Promise<void> }[] = [];
 
@@ -431,7 +430,7 @@ describe("插件那条口", () => {
     expect(bed.app.settings).toBeUndefined();
     await bed.app.install(new SettingsPlugin());
     expect(bed.app.settings.read<string>("language")).toBe("en");
-    expect(bed.app.translator.t("请选择交接方式")).toBe(en["请选择交接方式"]);
+    expect(bed.app.translator.t("Choose a handoff method")).toBe("Choose a handoff method");
   }, 30_000);
 
   it("服务字段 / routes / pipeline：握手报得出、线上调得到、钩子折得对", async () => {

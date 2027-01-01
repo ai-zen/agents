@@ -5,6 +5,7 @@ import {
   type ModelDeclaration,
 } from "@ai-zen/agents-core";
 
+import { canonicalSourceLabel } from "../../app/legacyLabels.js";
 import type { Translator } from "../../app/translator/index.js";
 import type { ModelAssetSource } from "./EndpointModel.js";
 
@@ -78,7 +79,7 @@ export async function irRequestOf(request: ChatRequest, deps: IRDeps): Promise<I
 function inboxNoteOf(message: AgentNS.Message): string | undefined {
   const source = message.source;
   if (source === undefined || source.kind === "user") return undefined;
-  return `// this message was pushed automatically by ${source.label} (${new Date(message.created_at).toISOString()})\n\n`;
+  return `// this message was pushed automatically by ${canonicalSourceLabel(source.label)} (${new Date(message.created_at).toISOString()})\n\n`;
 }
 
 async function irContentOf(

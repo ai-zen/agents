@@ -132,13 +132,13 @@ describe("换手后的会话标识与存档说明", () => {
     expect(identity?.role).toBe("system");
     expect(identity?.hidden).toBe(true);
     expect(identity?.content).toBe(`Your session id is ${session_id}.`);
-    expect(identity?.source).toEqual({ kind: "system", label: "会话标识" });
+    expect(identity?.source).toEqual({ kind: "system", label: "session id" });
 
     const archivedRows = await app.store.sessionMessages.listBySession(archived_id);
     const note = archivedRows.at(-1);
     expect(note?.role).toBe("system");
     expect(note?.hidden).not.toBe(true);
-    expect(note?.source).toEqual({ kind: "system", label: "存档" });
+    expect(note?.source).toEqual({ kind: "system", label: "archive" });
     expect(note?.content).toBe(`This session has been archived; its session id is ${archived_id}.`);
 
     const hits = await app.search.messages(archived_id, {
@@ -152,7 +152,7 @@ describe("换手后的会话标识与存档说明", () => {
     const { app, session_id } = await awake();
     const rows = await app.store.sessionMessages.listBySession(session_id);
     const identity = rows.find(
-      (row) => row.source?.kind === "system" && row.source.label === "会话标识",
+      (row) => row.source?.kind === "system" && row.source.label === "session id",
     );
     expect(identity?.content).toBe(`Your session id is ${session_id}.`);
     expect(identity?.hidden).toBe(true);

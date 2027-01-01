@@ -19,7 +19,7 @@ import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
 
 const REPLY = "假答复";
 
-const NOTE_SOURCE = { kind: "system", label: "记忆" };
+const NOTE_SOURCE = { kind: "system", label: "memory" };
 
 const MAX_CHARS = 4096;
 

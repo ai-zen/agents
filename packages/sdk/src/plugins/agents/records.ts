@@ -2,6 +2,7 @@ import type { ReasoningLevel } from "@ai-zen/agents-core";
 
 import { foldRowCells, type RowCells } from "../../app/Rows.js";
 import type { Log } from "../../app/ports.js";
+import type { Translator } from "../../app/translator/index.js";
 import type { Permissions } from "./Permissions.js";
 
 export interface AgentModelParams {
@@ -26,11 +27,12 @@ export function definitionExtOf(
   claims: readonly RowCells[],
   where: string,
   log: Log,
+  t: Translator,
 ): Record<string, unknown> {
   const ext: Record<string, unknown> = {};
   for (const cells of claims) {
     if (cells.fileKey === undefined || cells.fromFile === undefined) continue;
-    ext[cells.key] = cells.fromFile(valueAt(document, cells.fileKey), where, log);
+    ext[cells.key] = cells.fromFile(valueAt(document, cells.fileKey), where, log, t);
   }
   return ext;
 }

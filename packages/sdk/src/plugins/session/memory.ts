@@ -6,9 +6,9 @@ import { describe } from "../../app/document.js";
 import type { Log } from "../../app/ports.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 
-export const MEMORY_SOURCE_LABEL = "记忆";
+export const MEMORY_SOURCE_LABEL = "memory";
 
-export const SESSION_ID_SOURCE_LABEL = "会话标识";
+export const SESSION_ID_SOURCE_LABEL = "session id";
 
 export function sessionIdMessage(session_id: string): AgentNS.Message {
   return new Message({

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AgentNS, Message } from "@ai-zen/agents-core";
 import type { Tool, ToolDeclaration } from "@ai-zen/agents-core";
 
-export const TOOLS_CHANGED_SOURCE_LABEL = "工具变更";
+export const TOOLS_CHANGED_SOURCE_LABEL = "tools changed";
 
 const toolDeclarationSchema = z.object({
   name: z.string(),

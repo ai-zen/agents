@@ -19,8 +19,8 @@ function guardLineOf(row: { readonly ext: Record<string, unknown> }): number {
 export const guardDefinitionCells: RowCells = {
   key: GUARD_EXT_KEY,
   fileKey: "token_thresholds.guard",
-  fromFile: (value, where, log) => ({
-    threshold: lineInFile(value, "token_thresholds.guard", where, log, DEFAULT_GUARD_LINE),
+  fromFile: (value, where, log, t) => ({
+    threshold: lineInFile(value, "token_thresholds.guard", where, log, DEFAULT_GUARD_LINE, t),
   }),
   fold: (row) => ({ guard_threshold: guardLineOf(row) }),
 

@@ -180,7 +180,7 @@ function modelParamsOf(value: unknown, file: string, log: Log, t: Translator): A
     log.warn(
       t(
         'Cannot read model_params.reasoning_level of agent definition "{file}": it was written as {wrote}, which is not a thinking level the kernel supports ({levels}), so that field has no effect',
-        { file, wrote: wroteOf(level), levels: REASONING_LEVELS.join("、") },
+        { file, wrote: wroteOf(level), levels: REASONING_LEVELS.join(t(", ")) },
       ),
     );
     return { reasoning_level: null };

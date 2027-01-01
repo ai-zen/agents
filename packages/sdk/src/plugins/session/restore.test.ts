@@ -26,7 +26,8 @@ const REPLY = "假答复";
 
 const TOOL_NAME = "exist";
 
-const LOST_TOOL_RESULT_TEXT = "这条工具结果没有落盘：上一个进程在它写完之前就不在了";
+const LOST_TOOL_RESULT_TEXT =
+  "This tool result was not persisted: the previous process was gone before it finished writing it";
 
 const holding = {
   holdNext: false,

@@ -89,22 +89,16 @@ export function resolveModel(app: ModelDeps, request: ModelRequest): ResolvedMod
     );
   }
 
-  const missed = [
-    app.translator.t("the session names no model id"),
+  const missing =
     agent_id === null
-      ? app.translator.t("no agent was named either")
-      : app.translator.t('agent definition "{agent_id}" names no model_id either', { agent_id }),
-  ];
-  throw new HostError(
-    "model-missing",
-    app.translator.t(
-      "Cannot resolve a model for this session: {reasons}, and the configuration has no default_model either",
-      {
-        reasons: missed.join(app.translator.t(" and ")),
-      },
-    ),
-    { entity: "model" },
-  );
+      ? app.translator.t(
+          "Cannot resolve a model for this session: the session names no model id, no agent was named either, and the configuration has no default_model either",
+        )
+      : app.translator.t(
+          'Cannot resolve a model for this session: the session names no model id, agent definition "{agent_id}" names no model_id either, and the configuration has no default_model either',
+          { agent_id },
+        );
+  throw new HostError("model-missing", missing, { entity: "model" });
 }
 
 export function modelById(
@@ -159,7 +153,12 @@ function at(
       "model-family-unsupported",
       app.translator.t(
         'Cannot use {source}: model "{model_id}" has family "{family}", which this version does not support, so this kind of request cannot be sent (this version supports {families})',
-        { source, model_id: found.model.id, family, families: familyNames().join("、") },
+        {
+          source,
+          model_id: found.model.id,
+          family,
+          families: familyNames().join(app.translator.t(", ")),
+        },
       ),
       { entity: "model", model_id: found.model.id, family },
     );
@@ -221,7 +220,7 @@ export function paramsOf(
         {
           model_id: found?.id ?? "none",
           level: reasoning_level,
-          allowed: REASONING_LEVELS.join("、"),
+          allowed: REASONING_LEVELS.join(t(", ")),
         },
       ),
     );
@@ -271,7 +270,7 @@ function ignoredParam(
       {
         model_id: found.id,
         key,
-        allowed: REASONING_LEVELS.join("、"),
+        allowed: REASONING_LEVELS.join(t(", ")),
         wrote: describeValue(value),
       },
     ),

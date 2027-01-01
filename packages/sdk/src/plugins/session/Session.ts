@@ -794,7 +794,8 @@ function owesRound(history: readonly AgentNS.Message[], strategy: AbortedStrateg
 
 const MAX_ASSETS_PER_MESSAGE = 4;
 
-const LOST_TOOL_RESULT_REASON = "这条工具结果没有落盘：上一个进程在它写完之前就不在了";
+const LOST_TOOL_RESULT_REASON =
+  "This tool result was not persisted: the previous process was gone before it finished writing it";
 
 function assertDeliverable(
   session_id: string,

@@ -173,7 +173,7 @@ function visibilityOf(
       'Cannot use "reasoning_visibility" of model "{model_id}": it takes {allowed} only, so the model\'s declaration carries no visibility (wrote {wrote})',
       {
         model_id,
-        allowed: REASONING_VISIBILITIES.join("、"),
+        allowed: REASONING_VISIBILITIES.join(t(", ")),
         wrote: JSON.stringify(value),
       },
     ),

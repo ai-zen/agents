@@ -1,9 +1,10 @@
 import { AgentNS, Message } from "@ai-zen/agents-core";
 
 import type { Log } from "../../app/ports.js";
+import { canonicalSourceLabel } from "../../app/legacyLabels.js";
 import { passThrough, type Translator } from "../../app/translator/index.js";
 
-export const PROMPT_SOURCE_LABEL = "助手定义";
+export const PROMPT_SOURCE_LABEL = "agent definition";
 
 export function promptMessages(
   value: unknown,
@@ -61,7 +62,9 @@ export function promptCopyOf(row: AgentNS.Message): AgentNS.Message {
 }
 
 export function isPromptRow(row: { readonly source?: AgentNS.MessageSource }): boolean {
-  return row.source?.kind === "system" && row.source.label === PROMPT_SOURCE_LABEL;
+  return (
+    row.source?.kind === "system" && canonicalSourceLabel(row.source.label) === PROMPT_SOURCE_LABEL
+  );
 }
 
 export function promptHeadCountOf(

@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { en as legacyEn } from "./en.js";
 import { zh } from "./zh.js";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
@@ -17,8 +16,8 @@ const SCANNED_DIRS = [
 ];
 
 const SKIPPED_FILES = new Set([
-  "packages/sdk/src/app/translator/en.ts",
   "packages/sdk/src/app/translator/zh.ts",
+  "packages/sdk/src/app/legacyLabels.ts",
 ]);
 
 const CJK = /[\u3400-\u9fff]/;
@@ -31,11 +30,6 @@ interface Occurrence {
 interface LiteralKey {
   readonly file: string;
   readonly key: string;
-}
-
-interface Baseline {
-  readonly rawChinese: readonly Occurrence[];
-  readonly missingTranslations: readonly LiteralKey[];
 }
 
 interface ScannedString {
@@ -321,37 +315,7 @@ function placeholdersOf(template: string): string {
     .join(",");
 }
 
-function keyOf(file: string, text: string): string {
-  return `${file}\u0000${text}`;
-}
-
-function countsOf(items: readonly { file: string; text: string }[]): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const item of items) {
-    const key = keyOf(item.file, item.text);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return counts;
-}
-
-function diffCounts(
-  expected: Map<string, number>,
-  actual: Map<string, number>,
-): { unexpected: string[]; stale: string[] } {
-  const unexpected: string[] = [];
-  const stale: string[] = [];
-  for (const [key, count] of actual) {
-    const want = expected.get(key) ?? 0;
-    for (let n = 0; n < count - want; n++) unexpected.push(key.replace("\u0000", " :: "));
-  }
-  for (const [key, count] of expected) {
-    const got = actual.get(key) ?? 0;
-    for (let n = 0; n < count - got; n++) stale.push(key.replace("\u0000", " :: "));
-  }
-  return { unexpected: unexpected.sort(), stale: stale.sort() };
-}
-
-describe("i18n 守卫（基线在 P1 反转源语言后清零）", () => {
+describe("i18n 守卫", () => {
   it("翻译表：源串是英文、中文译文互不重复、占位符与源串一致", () => {
     expect(Object.keys(zh).filter((source) => CJK.test(source))).toEqual([]);
 
@@ -369,37 +333,19 @@ describe("i18n 守卫（基线在 P1 反转源语言后清零）", () => {
       if (chinese === "") duplicateTranslations.push(`${source}: empty translation`);
     }
     expect(duplicateTranslations).toEqual([]);
-
-    const brokenLegacy = Object.entries(legacyEn).filter(
-      ([source, english]) => !Object.hasOwn(zh, english) || zh[english] !== source,
-    );
-    expect(brokenLegacy.map(([source]) => source)).toEqual([]);
   });
 
-  it("生产源码里的裸中文与基线一致（只许减少，不许新增）", async () => {
-    const baseline = JSON.parse(
-      await readFile(fileURLToPath(new URL("./i18n-baseline.json", import.meta.url)), "utf8"),
-    ) as Baseline;
+  it("生产源码里没有裸中文", async () => {
     const { raw } = await scanAll();
-    const diff = diffCounts(countsOf(baseline.rawChinese), countsOf(raw));
-    expect(diff).toEqual({ unexpected: [], stale: [] });
+    expect(raw.map((item) => `${item.file} :: ${item.text}`)).toEqual([]);
   });
 
-  it("字面量 t() 的源串在对应表里有译文（缺译只许是基线里那几条），占位符一致", async () => {
-    const baseline = JSON.parse(
-      await readFile(fileURLToPath(new URL("./i18n-baseline.json", import.meta.url)), "utf8"),
-    ) as Baseline;
+  it("字面量 t() 的源串在中文表里有译文，占位符一致", async () => {
     const { literalKeys } = await scanAll();
     const missing: LiteralKey[] = [];
     const placeholderMismatches: string[] = [];
     for (const { file, key } of literalKeys) {
-      const translation = CJK.test(key)
-        ? Object.hasOwn(legacyEn, key)
-          ? legacyEn[key]
-          : undefined
-        : Object.hasOwn(zh, key)
-          ? zh[key]
-          : undefined;
+      const translation = Object.hasOwn(zh, key) ? zh[key] : undefined;
       if (translation === undefined) {
         missing.push({ file, key });
         continue;
@@ -409,10 +355,6 @@ describe("i18n 守卫（基线在 P1 反转源语言后清零）", () => {
       }
     }
     expect(placeholderMismatches).toEqual([]);
-    const actual = countsOf(missing.map((item) => ({ file: item.file, text: item.key })));
-    const expected = countsOf(
-      baseline.missingTranslations.map((item) => ({ file: item.file, text: item.key })),
-    );
-    expect(diffCounts(expected, actual)).toEqual({ unexpected: [], stale: [] });
+    expect(missing.map((item) => `${item.file} :: ${item.key}`)).toEqual([]);
   });
 });

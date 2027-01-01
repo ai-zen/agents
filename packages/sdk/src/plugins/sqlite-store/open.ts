@@ -58,18 +58,18 @@ function schemaVersionOf(db: DatabaseSync): SchemaVersionReading {
     const row = db.prepare("SELECT value FROM meta WHERE key = ?").get(SCHEMA_VERSION_KEY) as
       { value?: unknown } | undefined;
     if (row === undefined) {
-      return { ok: false, why: `meta 表中没有 ${SCHEMA_VERSION_KEY} 记录` };
+      return { ok: false, why: `no ${SCHEMA_VERSION_KEY} row in the meta table` };
     }
     const version = Number(row.value);
     if (!Number.isFinite(version)) {
       return {
         ok: false,
-        why: `meta 表中 ${SCHEMA_VERSION_KEY} 的值 ${JSON.stringify(row.value)} 不是数字`,
+        why: `the value of ${SCHEMA_VERSION_KEY} in the meta table is not a number: ${JSON.stringify(row.value)}`,
       };
     }
     return { ok: true, version };
   } catch (cause) {
-    return { ok: false, why: `读取 meta 表失败：${describeCause(cause)}` };
+    return { ok: false, why: `reading the meta table failed: ${describeCause(cause)}` };
   }
 }
 
@@ -139,18 +139,20 @@ export function openSchema(
   let db = new DatabaseSync(file);
   let archived: ArchivedDatabase | undefined;
 
-  const ledger: string[] = [`open "${file}"（磁盘上 ${bytes} 字节）`];
+  const ledger: string[] = [`open "${file}" (${bytes} bytes on disk)`];
 
   let generation: number | undefined;
   try {
     generation = userVersionOf(db);
   } catch (cause) {
     generation = undefined;
-    ledger.push(`无法读取 user_version：${describeCause(cause)}`);
+    ledger.push(`could not read user_version: ${describeCause(cause)}`);
   }
-  ledger.push(`user_version=${String(generation)}（当前要求的版本为 ${String(DATA_GENERATION)}）`);
+  ledger.push(`user_version=${String(generation)} (this version wants ${String(DATA_GENERATION)})`);
   if (generation !== undefined && generation !== 0 && generation !== DATA_GENERATION) {
-    ledger.push(`拒绝打开：user_version ${String(generation)} 与当前版本不符（不归档、不重建）`);
+    ledger.push(
+      `refusing to open: user_version ${String(generation)} does not match this version (not archived, not recreated)`,
+    );
     db.close();
     appendStoreLog(file, ledger);
     throw new Error(
@@ -163,19 +165,23 @@ export function openSchema(
   }
 
   if (!hadBytes) {
-    ledger.push("磁盘上没有旧数据库（文件不存在或为 0 字节）：按当前版本直接创建");
+    ledger.push(
+      "no old database on disk (file missing or 0 bytes): creating it at the current version",
+    );
     db.close();
     removeDatabaseFiles(file);
     db = new DatabaseSync(file);
   } else {
     const reading = schemaVersionOf(db);
     if (!reading.ok) {
-      ledger.push(`无法读取 schema_version（${reading.why}）——拒绝打开：不归档、不重建`);
+      ledger.push(
+        `could not read schema_version (${reading.why}) — refusing to open: not archived, not recreated`,
+      );
       db.close();
       appendStoreLog(file, ledger);
       throw new Error(t(OPEN_MESSAGE_TEXTS[1], { file, why: reading.why }));
     }
-    ledger.push(`schema_version=${reading.version}（当前要求的版本为 ${SCHEMA_VERSION}）`);
+    ledger.push(`schema_version=${reading.version} (this version wants ${SCHEMA_VERSION})`);
     if (MIGRATABLE_SCHEMA_VERSIONS.includes(reading.version)) {
       const marker = noteMigrating(file, reading.version, SCHEMA_VERSION);
       try {
@@ -184,12 +190,12 @@ export function openSchema(
           .map(([table, count]) => `${table}=${count}`)
           .join(" / ");
         ledger.push(
-          `从 schema_version=${reading.version} 迁移到 ${SCHEMA_VERSION} 完成：${counts}`,
+          `migrated from schema_version=${reading.version} to ${SCHEMA_VERSION}: ${counts}`,
         );
       } catch (cause) {
         const why = describeCause(cause);
         ledger.push(
-          `从 schema_version=${reading.version} 迁移到 ${SCHEMA_VERSION} 失败：${why}——归档旧库并创建空库`,
+          `migrating from schema_version=${reading.version} to ${SCHEMA_VERSION} failed: ${why} — archiving the old database and creating an empty one`,
         );
         try {
           db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
@@ -219,7 +225,9 @@ export function openSchema(
       db.close();
       const kept = archiveDatabase(file);
       archived = { file, archived: kept };
-      ledger.push(`版本不同（${reading.version} ≠ ${SCHEMA_VERSION}）——归档为 ${kept}，并创建空库`);
+      ledger.push(
+        `different version (${reading.version} ≠ ${SCHEMA_VERSION}) — archived as ${kept} and created an empty database`,
+      );
 
       log.warn(
         t(OPEN_MESSAGE_TEXTS[3], {
@@ -231,7 +239,7 @@ export function openSchema(
       );
       db = new DatabaseSync(file);
     } else {
-      ledger.push("版本一致，直接使用");
+      ledger.push("same version, using it as is");
     }
   }
 
@@ -258,7 +266,7 @@ export function openSchema(
     );
   }
   ledger.push(
-    `建表与版本设置完成：user_version=${DATA_GENERATION} schema_version=${SCHEMA_VERSION}`,
+    `tables and version set: user_version=${DATA_GENERATION} schema_version=${SCHEMA_VERSION}`,
   );
   appendStoreLog(file, ledger);
   return { db, archived };

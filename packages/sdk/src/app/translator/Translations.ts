@@ -1,5 +1,6 @@
 import type { App } from "../App.js";
 import type { SettingsWhere } from "../../plugins/settings/Settings.js";
+import { zh } from "./zh.js";
 import {
   createTranslator,
   LANGUAGES,
@@ -7,6 +8,9 @@ import {
   type Language,
   type Translator,
 } from "./index.js";
+
+// 旧插件按中文源串登记：内置反向表把中文源认回现在的英文源，两处都写入以便新旧调用点都能命中。
+const SOURCE_BY_CHINESE = new Map(Object.entries(zh).map(([source, chinese]) => [chinese, source]));
 
 export type TranslationTable = Partial<Record<Language, Record<string, string>>>;
 
@@ -61,8 +65,11 @@ export class Translations {
         if (typeof translated !== "string") {
           throw new Error(`a translation must be a string: "${source}" (${language})`);
         }
-        written.push({ language, source, before: into.get(source) });
-        into.set(source, translated);
+        const canonical = SOURCE_BY_CHINESE.get(source);
+        for (const key of canonical === undefined ? [source] : [canonical, source]) {
+          written.push({ language, source: key, before: into.get(key) });
+          into.set(key, translated);
+        }
       }
     }
 

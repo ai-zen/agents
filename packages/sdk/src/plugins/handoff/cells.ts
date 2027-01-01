@@ -76,8 +76,8 @@ function handoffLineOf(row: { readonly ext: Record<string, unknown> }): number {
 export const handoffDefinitionCells: RowCells = {
   key: HANDOFF_EXT_KEY,
   fileKey: "token_thresholds.handoff",
-  fromFile: (value, where, log) => ({
-    threshold: lineInFile(value, "token_thresholds.handoff", where, log, DEFAULT_HANDOFF_LINE),
+  fromFile: (value, where, log, t) => ({
+    threshold: lineInFile(value, "token_thresholds.handoff", where, log, DEFAULT_HANDOFF_LINE, t),
   }),
   fold: (row) => ({ handoff_threshold: handoffLineOf(row) }),
 

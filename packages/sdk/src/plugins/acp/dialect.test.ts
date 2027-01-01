@@ -193,7 +193,7 @@ describe("本机素材块过 ACP", () => {
     const [block] = await blocksOf({ type: "asset", asset_id: "asset-gone" });
     expect(block?.type).toBe("text");
     expect(block?.text).toContain("asset-gone");
-    expect(block?.text).toContain("无法取得");
+    expect(block?.text).toContain("could not get");
   });
 
   it("占位里带上段上有过的名字与类型，没有就不提（不抄默认值）", async () => {
@@ -207,8 +207,8 @@ describe("本机素材块过 ACP", () => {
     expect(named?.text).toContain("image/jpeg");
 
     const [bare] = await blocksOf({ type: "asset", asset_id: "asset-gone" });
-    expect(bare?.text).not.toContain("名字");
-    expect(bare?.text).not.toContain("类型");
+    expect(bare?.text).not.toContain("name");
+    expect(bare?.text).not.toContain("type");
   });
 
   it("段上没有可用的素材 id：折成占位，一次 asset.get 都不发", async () => {
@@ -224,7 +224,7 @@ describe("本机素材块过 ACP", () => {
     ]) {
       const [block] = await blocksOf(section, counting);
       expect(block?.type).toBe("text");
-      expect(block?.text).toContain("素材 id");
+      expect(block?.text).toContain("asset id");
     }
     expect(asked).toEqual([]);
   });

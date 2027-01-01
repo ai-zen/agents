@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { HostError } from "../../../app/errors.js";
 import { settingRowSchema } from "../../settings/Settings.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
 
@@ -18,18 +19,26 @@ export const settingsRoutes = {
     .input(
       z.object({
         key: z.string(),
-        value: z.unknown().refine((one) => one !== undefined, "必须提供 value"),
+        value: z.unknown(),
         layer: z.enum(["user", "workspace"]).optional(),
         workspace_id: z.string().optional(),
       }),
     )
     .output(settingResult)
-    .mutation(async ({ input, ctx }) => ({
-      setting: await ctx.app.settings.setOne({
-        key: input.key,
-        value: input.value,
-        layer: input.layer,
-        workspace_id: input.workspace_id,
-      }),
-    })),
+    .mutation(async ({ input, ctx }) => {
+      if (input.value === undefined) {
+        throw new HostError(
+          "input-invalid",
+          ctx.app.translator.t("The input of this call is not valid: a value is required"),
+        );
+      }
+      return {
+        setting: await ctx.app.settings.setOne({
+          key: input.key,
+          value: input.value,
+          layer: input.layer,
+          workspace_id: input.workspace_id,
+        }),
+      };
+    }),
 } as const satisfies HostRoutes;

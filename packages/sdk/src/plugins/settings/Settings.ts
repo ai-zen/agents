@@ -18,7 +18,7 @@ import {
   type SettingsWhere,
   type SettingsFile,
 } from "./types.js";
-import { accepts, requirementOf, shown } from "./validate.js";
+import { accepts, rejectedValueMessage } from "./validate.js";
 
 export {
   settingRowSchema,
@@ -280,14 +280,9 @@ export class Settings extends SettingsReads {
     const entry = this.entryOf(key);
     if (value === undefined) return;
     if (accepts(entry, value)) return;
-    const t = this.translatorAt({});
     throw new HostError(
       "input-invalid",
-      t('Setting "{key}" does not accept the value {value}: the field{requirement}', {
-        key,
-        value: shown(value),
-        requirement: requirementOf(entry, t),
-      }),
+      rejectedValueMessage(entry, key, value, this.translatorAt({})),
       { entity: "setting", settingKey: key },
     );
   }

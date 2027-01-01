@@ -1,6 +1,6 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 import type { Log } from "../../app/ports.js";
-import type { Translator } from "../../app/translator/index.js";
+import { passThrough, type Translator } from "../../app/translator/index.js";
 
 import { rpcErrorOf, type RpcErrorObject } from "./failures.js";
 import {
@@ -36,6 +36,7 @@ export interface AcpMessageUpdate {
 export async function acpMessageUpdateOf(
   update: unknown,
   bytesOf: AssetBytesOf,
+  t: Translator = passThrough,
 ): Promise<AcpMessageUpdate | undefined> {
   const record = recordOf(update);
   if (record === undefined) return undefined;
@@ -53,7 +54,7 @@ export async function acpMessageUpdateOf(
     source !== undefined &&
     typeof source["kind"] === "string" &&
     source["kind"] !== "user";
-  const content = await acpContentOf(messageRecord as unknown as AgentNS.Message, bytesOf);
+  const content = await acpContentOf(messageRecord as unknown as AgentNS.Message, bytesOf, t);
   if (content.length === 0) return undefined;
   return {
     sessionUpdate: pushed ? "agent_message" : kind,
@@ -136,6 +137,7 @@ function rpcErrorIn(error: unknown): RpcErrorObject | undefined {
 export async function acpContentOf(
   message: AgentNS.Message,
   bytesOf: AssetBytesOf,
+  t: Translator = passThrough,
 ): Promise<AcpContentBlock[]> {
   const content = (message as { content?: unknown }).content;
   if (content === undefined) return [];
@@ -143,16 +145,17 @@ export async function acpContentOf(
   if (!Array.isArray(content)) return [];
   const blocks: AcpContentBlock[] = [];
 
-  for (const section of content) blocks.push(await acpBlockOf(section, bytesOf));
+  for (const section of content) blocks.push(await acpBlockOf(section, bytesOf, t));
   return blocks;
 }
 
 async function acpBlockOf(
   section: AgentNS.MessageContentSection,
   bytesOf: AssetBytesOf,
+  t: Translator,
 ): Promise<AcpContentBlock> {
   if (typeof section !== "object" || section === null) {
-    return { type: "text", text: unsendableNote(kindOfSection(section)) };
+    return { type: "text", text: unsendableNote(section, t) };
   }
   const record = section as { type?: unknown };
   switch (record.type) {
@@ -160,51 +163,92 @@ async function acpBlockOf(
       const text = (section as { text?: unknown }).text;
       return typeof text === "string"
         ? { type: "text", text }
-        : { type: "text", text: noteOf("一个「text」内容块，没有文字内容") };
+        : {
+            type: "text",
+            text: t(
+              'This stream does not support this content: a "text" content block has no text',
+            ),
+          };
     }
     case "asset":
-      return imageBlockOf(section, bytesOf);
+      return imageBlockOf(section, bytesOf, t);
     default:
-      return { type: "text", text: unsendableNote(kindOfSection(section)) };
+      return { type: "text", text: unsendableNote(section, t) };
   }
 }
 
-async function imageBlockOf(section: unknown, bytesOf: AssetBytesOf): Promise<AcpContentBlock> {
+async function imageBlockOf(
+  section: unknown,
+  bytesOf: AssetBytesOf,
+  t: Translator,
+): Promise<AcpContentBlock> {
   const record = section as Record<string, unknown>;
   const asset_id = record["asset_id"];
   if (typeof asset_id !== "string" || asset_id === "") {
-    return { type: "text", text: assetNoteOf(record, "该内容块没有可用的素材 id") };
+    return { type: "text", text: assetNoteOf(record, "missing-id", t) };
   }
   const bytes = await bytesOf(asset_id);
   if (bytes === undefined) {
-    return {
-      type: "text",
-      text: assetNoteOf(record, "无法取得该素材的字节（素材已被删除，或该次查询失败）"),
-    };
+    return { type: "text", text: assetNoteOf(record, "missing-bytes", t) };
   }
   return { type: "image", data: bytes.base64, mimeType: bytes.mime, _meta: { asset_id } };
 }
 
-function assetNoteOf(section: Record<string, unknown>, why: string): string {
+function assetNoteOf(
+  section: Record<string, unknown>,
+  reason: "missing-id" | "missing-bytes",
+  t: Translator,
+): string {
   const facts: string[] = [];
   const asset_id = section["asset_id"];
-  if (typeof asset_id === "string" && asset_id !== "") facts.push(`素材 id「${asset_id}」`);
+  if (typeof asset_id === "string" && asset_id !== "") {
+    facts.push(t('asset id "{asset_id}"', { asset_id }));
+  }
   const label = section["label"];
-  if (typeof label === "string" && label !== "") facts.push(`名字「${label}」`);
+  if (typeof label === "string" && label !== "") {
+    facts.push(t('name "{label}"', { label }));
+  }
   const mime_type = section["mime_type"];
-  if (typeof mime_type === "string" && mime_type !== "") facts.push(`类型 ${mime_type}`);
-  const what = facts.length === 0 ? "一张本机素材图" : `一张本机素材图（${facts.join("、")}）`;
-  return noteOf(`${what}，${why}。ACP 图片块需要的是字节，不是素材 id`);
+  if (typeof mime_type === "string" && mime_type !== "") {
+    facts.push(t("type {mime_type}", { mime_type }));
+  }
+  const withFacts = facts.length > 0;
+  const params = { facts: facts.join(t(", ")) };
+  if (reason === "missing-id") {
+    return withFacts
+      ? t(
+          "This stream does not support this content: a local asset image ({facts}), the content block has no usable asset id. An ACP image block needs bytes, not an asset id",
+          params,
+        )
+      : t(
+          "This stream does not support this content: a local asset image, the content block has no usable asset id. An ACP image block needs bytes, not an asset id",
+        );
+  }
+  return withFacts
+    ? t(
+        "This stream does not support this content: a local asset image ({facts}), could not get the bytes of that asset (it was deleted, or that lookup failed). An ACP image block needs bytes, not an asset id",
+        params,
+      )
+    : t(
+        "This stream does not support this content: a local asset image, could not get the bytes of that asset (it was deleted, or that lookup failed). An ACP image block needs bytes, not an asset id",
+      );
 }
 
-function noteOf(why: string): string {
-  return `当前流不支持该内容：${why}`;
-}
-
-function unsendableNote(kind: string): string {
-  return noteOf(
-    `一个「${kind}」内容块。它只应出现在发送时的请求体中；历史与流中只包含文字块和本机素材块` +
-      `（获取字节请按素材 id 读取）`,
+function unsendableNote(section: AgentNS.MessageContentSection, t: Translator): string {
+  if (typeof section !== "object" || section === null) {
+    return t(
+      "This stream does not support this content: a value that is not a content block. It should only appear in the request body when sending; history and the stream contain only text blocks and local asset blocks (to get bytes, read them by asset id)",
+    );
+  }
+  const record = section as { type?: unknown };
+  if (!("type" in record) || typeof record.type !== "string") {
+    return t(
+      "This stream does not support this content: an unrecognized content block. It should only appear in the request body when sending; history and the stream contain only text blocks and local asset blocks (to get bytes, read them by asset id)",
+    );
+  }
+  return t(
+    'This stream does not support this content: a "{kind}" content block. It should only appear in the request body when sending; history and the stream contain only text blocks and local asset blocks (to get bytes, read them by asset id)',
+    { kind: record.type },
   );
 }
 
@@ -257,9 +301,9 @@ export async function acpFrameUpdatesOf(
       if (finished !== undefined)
         updates.push(...context.terminals.finish(context.session_id, finished));
     }
-    const messageUpdate = await acpMessageUpdateOf(update, bytesOf);
+    const messageUpdate = await acpMessageUpdateOf(update, bytesOf, t);
     if (messageUpdate !== undefined) updates.push(messageUpdate);
-    const calls = await acpToolCallUpdatesOf(update, (one) => acpContentOf(one, bytesOf));
+    const calls = await acpToolCallUpdatesOf(update, (one) => acpContentOf(one, bytesOf, t));
     updates.push(...calls);
     return updates;
   }
@@ -289,11 +333,4 @@ function runningTasksOf(value: unknown): AcpRunningTask[] | undefined {
     });
   }
   return tasks;
-}
-
-function kindOfSection(section: AgentNS.MessageContentSection): string {
-  if (typeof section !== "object" || section === null) return "不是内容块";
-  const record = section as { type?: unknown };
-  if (!("type" in record)) return "无法识别的内容块";
-  return typeof record.type === "string" ? record.type : "无法识别的内容块";
 }

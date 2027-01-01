@@ -16,7 +16,7 @@ import { SqliteStore } from "../sqlite-store/SqliteStore.js";
 import { SqliteStorePlugin } from "../sqlite-store/index.js";
 import type { MessageRow, Store } from "../../store/Store.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
-import { PROMPT_SOURCE_LABEL } from "./prompt.js";
+import { isPromptRow, PROMPT_SOURCE_LABEL } from "./prompt.js";
 
 const REPLY = "假答复";
 
@@ -194,6 +194,14 @@ async function headOf(app: App, session_id: string): Promise<MessageRow[]> {
 function textOf(message: { readonly content?: AgentNS.MessageContent } | undefined): string {
   return typeof message?.content === "string" ? message.content : "";
 }
+
+describe("旧会话的中文 source label", () => {
+  it("旧标签「助手定义」仍被当作助手定义那一行", () => {
+    expect(isPromptRow({ source: { kind: "system", label: PROMPT_SOURCE_LABEL } })).toBe(true);
+    expect(isPromptRow({ source: { kind: "system", label: "助手定义" } })).toBe(true);
+    expect(isPromptRow({ source: { kind: "system", label: "memory" } })).toBe(false);
+  });
+});
 
 describe("头部那几条提示词跟着历史走", () => {
   it("① 改定义（写盘 ＋ 重装）前后：头部与整段历史逐字节不变，给模型的请求体也照旧", async () => {

@@ -26,7 +26,7 @@ export type SchedulesDeps = Pick<
   | "settings"
 >;
 
-export const SCHEDULE_SOURCE_LABEL = "定时任务";
+export const SCHEDULE_SOURCE_LABEL = "scheduled task";
 
 const MISSED_GRACE_MS = 5 * 60_000;
 

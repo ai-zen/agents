@@ -285,7 +285,11 @@ export class SessionRuntime {
     this.app.log.error(
       this.app.translator.t(
         "[shutdown] {count} session(s) did not settle within {bound} ms, abandoning them so that the host can exit: {ids}",
-        { count: abandoned.length, bound: SESSION_SETTLE_BOUND_MS, ids: abandoned.join("、") },
+        {
+          count: abandoned.length,
+          bound: SESSION_SETTLE_BOUND_MS,
+          ids: abandoned.join(this.app.translator.t(", ")),
+        },
       ),
     );
     return abandoned;

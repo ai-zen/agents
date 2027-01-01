@@ -49,7 +49,7 @@ export function breakpointMessage(handoffPath: string): AgentNS.Message {
 
 export const HANDOFF_RESUME_SOURCE_LABEL = "handoff-resume";
 
-export const ARCHIVE_SOURCE_LABEL = "存档";
+export const ARCHIVE_SOURCE_LABEL = "archive";
 
 export function archiveNoteMessage(archived_session_id: string, t: Translator): AgentNS.Message {
   return new Message({

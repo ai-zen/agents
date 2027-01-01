@@ -416,8 +416,13 @@ export class McpConnections {
               server: server_id,
               count: listing.invalid.length,
               entries: listing.invalid
-                .map((item) => `${item.uri ?? `<#${item.index}>`}（${item.reason}）`)
-                .join("、"),
+                .map((item) =>
+                  this.t("{uri} ({reason})", {
+                    uri: item.uri ?? `<#${item.index}>`,
+                    reason: item.reason,
+                  }),
+                )
+                .join(this.t(", ")),
             }),
           );
         }

@@ -1,4 +1,3 @@
-import { en as legacyEn } from "./en.js";
 import { zh } from "./zh.js";
 import { stderrLog, type Log } from "../ports.js";
 
@@ -12,15 +11,7 @@ export type Translator = (text: string, params?: Record<string, string | number>
 export const passThrough: Translator = (text, params) =>
   params === undefined ? text : fill(text, params);
 
-export type TranslationReader = (language: Language, source: string) => string | undefined;
-
-export function translatedLog(log: Log, t: Translator): Log {
-  return {
-    info: (line) => log.info(t(line)),
-    warn: (line) => log.warn(t(line)),
-    error: (line) => log.error(t(line)),
-  };
-}
+type TranslationReader = (language: Language, source: string) => string | undefined;
 
 export function languageOf(
   tag: string,
@@ -64,7 +55,6 @@ function textOf(
   if (language === "zh") {
     const translated = zhOf(text);
     if (translated !== undefined) return translated;
-    if (legacyEnglishOf(text) !== undefined || hasCjk(text)) return text;
     warnOnce(
       `missing-zh:${text}`,
       `no Chinese for "${text}"; the source text is used`,
@@ -73,29 +63,11 @@ function textOf(
     );
     return text;
   }
-  const legacy = legacyEnglishOf(text);
-  if (legacy !== undefined) return legacy;
-  if (hasCjk(text)) {
-    warnOnce(
-      `missing-en:${text}`,
-      `no English for "${text}"; the source text is used`,
-      log,
-      reported,
-    );
-  }
   return text;
 }
 
 function zhOf(source: string): string | undefined {
   return Object.hasOwn(zh, source) ? zh[source] : undefined;
-}
-
-function legacyEnglishOf(source: string): string | undefined {
-  return Object.hasOwn(legacyEn, source) ? legacyEn[source] : undefined;
-}
-
-function hasCjk(text: string): boolean {
-  return /[\u3400-\u9fff]/.test(text);
 }
 
 function fill(template: string, params: Record<string, string | number>): string {

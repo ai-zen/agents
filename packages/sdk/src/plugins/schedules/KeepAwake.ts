@@ -32,7 +32,7 @@ function keepAwakeCommand(platform: NodeJS.Platform, hostPid: number): AwakeComm
       args: [
         "--what=sleep",
         "--who=ai-zen",
-        "--why=定时任务待触发",
+        "--why=scheduled task pending",
         "--mode=block",
         "sh",
         "-c",

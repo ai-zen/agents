@@ -147,6 +147,24 @@ describe("app.translator.register：插件登记自己的译文", () => {
     expect(app.translator.t(SENTENCE)).toBe(zh[SENTENCE]);
   });
 
+  it("旧插件按中文源登记：映射到英文源，中英两处仍命中", async () => {
+    const legacyPlugin: Plugin = {
+      id: "legacy-plugin",
+      install(app) {
+        app.translator.register({
+          en: { 请选择交接方式: "Legacy plugin English" },
+          zh: { 请选择交接方式: "旧插件中文" },
+        });
+      },
+    };
+    const { app, write } = await mounted({}, [legacyPlugin]);
+
+    expect(app.translator.t(SENTENCE)).toBe("Legacy plugin English");
+
+    await write({ language: "zh" });
+    expect(app.translator.t(SENTENCE)).toBe("旧插件中文");
+  });
+
   it("卸载上一个插件不会把另一个插件的登记一起带走", async () => {
     const { app } = await mounted({ language: "zh" }, [
       registryPlugin,

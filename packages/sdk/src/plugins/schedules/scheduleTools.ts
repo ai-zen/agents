@@ -25,7 +25,7 @@ export function createScheduleTools(app: ScheduleToolsDeps): Tool[] {
 const HINT =
   "Schedules are owned by the session that created them: list, update and delete only see that " +
   "session's own schedules. A due schedule delivers `message` into its target session (waking it " +
-  'first if needed) or creates a new session for it, with source label "定时任务".';
+  'first if needed) or creates a new session for it, with source label "scheduled task".';
 
 const NOT_FOUND_HINT =
   "There is no schedule with that id among this session's own schedules: it was deleted, or it " +

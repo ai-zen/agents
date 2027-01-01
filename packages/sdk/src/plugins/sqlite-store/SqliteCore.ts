@@ -137,7 +137,7 @@ export class SqliteCore {
 
   readonly sessionMessages: SyncOf<SessionMessagesStore> = {
     upsert: (session_id, message) => {
-      const id = idOfPayload(message, "消息载荷", session_id);
+      const id = idOfPayload(message, "message payload", session_id);
       this.db
         .prepare(
           `INSERT INTO session_messages (id, session_id, seq, payload, searchText)
@@ -165,7 +165,7 @@ export class SqliteCore {
         `INSERT INTO session_messages (id, session_id, seq, payload, searchText) VALUES (?, ?, ?, ?, ?)`,
       );
       for (const [index, message] of messages.entries()) {
-        const id = idOfPayload(message, "消息载荷", session_id);
+        const id = idOfPayload(message, "message payload", session_id);
         insert.run(id, session_id, at + 1 + index, JSON.stringify(message), searchTextOf(message));
       }
     },
@@ -238,7 +238,7 @@ export class SqliteCore {
 
   readonly sessionInbox: SyncOf<SessionInboxStore> = {
     insert: (session_id, entry) => {
-      const id = idOfPayload(entry, "收件箱条目", session_id);
+      const id = idOfPayload(entry, "inbox entry", session_id);
       this.db
         .prepare(
           `INSERT INTO session_inbox (id, session_id, seq, payload)

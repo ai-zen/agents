@@ -127,7 +127,7 @@ export class ChatCompletionsModel extends EndpointModel {
       {
         role: AgentNS.Role.User,
         content: [
-          { type: "text", text: `[${message.tool_call_id ?? "工具"} 的输出]` },
+          { type: "text", text: `[output of ${message.tool_call_id ?? "tool"}]` },
           ...media.map((block) => wireSection(block)),
         ],
       },

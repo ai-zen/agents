@@ -74,25 +74,32 @@ export function removeEndpoint(
   const models = idsOn(document.text_models, id);
   const image_models = idsOn(document.image_models, id);
   if (models.length > 0 || image_models.length > 0) {
-    const hanging: string[] = [];
-    if (models.length > 0) {
-      hanging.push(t("model {ids}", { ids: models.join(" / ") }));
-    }
-    if (image_models.length > 0) {
-      hanging.push(t("image model {ids}", { ids: image_models.join(" / ") }));
-    }
+    const message =
+      models.length > 0 && image_models.length > 0
+        ? t(
+            'Endpoint "{id}" is still referenced by model {models}, image model {image_models}: point them at another endpoint first, or delete them',
+            {
+              id,
+              models: models.join(" / "),
+              image_models: image_models.join(" / "),
+            },
+          )
+        : models.length > 0
+          ? t(
+              'Endpoint "{id}" is still referenced by model {ids}: point them at another endpoint first, or delete them',
+              { id, ids: models.join(" / ") },
+            )
+          : t(
+              'Endpoint "{id}" is still referenced by image model {ids}: point them at another endpoint first, or delete them',
+              { id, ids: image_models.join(" / ") },
+            );
 
-    throw new HostError(
-      "endpoint-in-use",
-      t(
-        'Endpoint "{id}" is still referenced by {holders}: point them at another endpoint first, or delete them',
-        {
-          id,
-          holders: hanging.join(t(", ")),
-        },
-      ),
-      { entity: "endpoint", endpoint_id: id, models, image_models },
-    );
+    throw new HostError("endpoint-in-use", message, {
+      entity: "endpoint",
+      endpoint_id: id,
+      models,
+      image_models,
+    });
   }
 
   return { endpoints: removeById(endpoints, id) };

@@ -160,7 +160,8 @@ function normalize(request: FormRequest, answer: FormAnswer, t: Translator): For
     if (field === undefined)
       throw invalid(t, request.id, t("the form has no field named {name}", { name }));
     const problem = checkField(field, value, t);
-    if (problem !== undefined) throw invalid(t, request.id, `${name}：${problem}`);
+    if (problem !== undefined)
+      throw invalid(t, request.id, t("{name}: {problem}", { name, problem }));
   }
 
   return { action: "accept", content };

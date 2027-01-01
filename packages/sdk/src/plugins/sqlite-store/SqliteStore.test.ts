@@ -190,16 +190,16 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const same = await SqliteStore.open(file);
     await same.close();
     let text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=11（当前要求的版本为 11）");
-    expect(text).toContain("版本一致，直接使用");
+    expect(text).toContain("schema_version=11 (this version wants 11)");
+    expect(text).toContain("same version, using it as is");
 
     setSchemaVersion(file, 999);
     const archived = await SqliteStore.open(file);
     const kept = archived.archivedDatabase?.archived as string;
     await archived.close();
     text = readFileSync(logFile, "utf8");
-    expect(text).toContain("schema_version=999（当前要求的版本为 11）");
-    expect(text).toContain(`归档为 ${kept}`);
+    expect(text).toContain("schema_version=999 (this version wants 11)");
+    expect(text).toContain(`archived as ${kept}`);
 
     const db = new DatabaseSync(file);
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run("不是数字");
@@ -208,8 +208,8 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
       /Could not read the schema version of/,
     );
     text = readFileSync(logFile, "utf8");
-    expect(text).toContain("无法读取 schema_version（");
-    expect(text).toContain("拒绝打开：不归档、不重建");
+    expect(text).toContain("could not read schema_version (");
+    expect(text).toContain("refusing to open: not archived, not recreated");
   });
 
   it("盘上没有库时也记一句（新建 / 0 字节）：那一趟本来就没历史可留", async () => {
@@ -218,7 +218,7 @@ describe("sqlite 那一份：版本号对不上时怎么处置", () => {
     const store = await SqliteStore.open(file);
     await store.close();
     expect(readFileSync(join(dir, "logs", "store.log"), "utf8")).toContain(
-      "磁盘上没有旧数据库（文件不存在或为 0 字节）：按当前版本直接创建",
+      "no old database on disk (file missing or 0 bytes): creating it at the current version",
     );
   });
 
@@ -696,7 +696,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
     await first.close();
     const logFile = join(dir, "logs", "store.log");
     const before = readFileSync(logFile, "utf8");
-    expect(before).toContain("从 schema_version=7 迁移到 11 完成");
+    expect(before).toContain("migrated from schema_version=7 to 11");
 
     const second = await SqliteStore.open(file);
     try {
@@ -709,8 +709,8 @@ describe("sqlite 7 → 11 字段迁移", () => {
     }
 
     const after = readFileSync(logFile, "utf8").slice(before.length);
-    expect(after).toContain("版本一致，直接使用");
-    expect(after).not.toContain("迁移到 11 完成");
+    expect(after).toContain("same version, using it as is");
+    expect(after).not.toContain("migrated from schema_version=");
     expect(archivesIn(dir)).toEqual([]);
   });
 
@@ -795,7 +795,7 @@ describe("sqlite 7 → 11 字段迁移", () => {
     }
     expect(archivesIn(dir)).toEqual([]);
     expect(readFileSync(join(dir, "logs", "store.log"), "utf8")).toContain(
-      "从 schema_version=9 迁移到 11 完成",
+      "migrated from schema_version=9 to 11:",
     );
     const db = new DatabaseSync(file);
     try {
@@ -891,8 +891,8 @@ describe("sqlite 7 → 11 字段迁移", () => {
     }
 
     const log = readFileSync(join(dir, "logs", "store.log"), "utf8");
-    expect(log).toContain("迁移到 11 失败");
-    expect(log).toContain("归档旧库并创建空库");
+    expect(log).toContain("migrating from schema_version=7 to 11 failed");
+    expect(log).toContain("archiving the old database and creating an empty one");
 
     const kept = store.archivedDatabase?.archived as string;
     expect(archivesIn(dir)).toHaveLength(1);

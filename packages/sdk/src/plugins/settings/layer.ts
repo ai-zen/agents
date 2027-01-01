@@ -13,7 +13,7 @@ import {
   type JsoncNode,
 } from "./jsonc.js";
 import type { SettingEntry, SettingsFile } from "./types.js";
-import { accepts, requirementOf } from "./validate.js";
+import { accepts, ignoredValueWarning } from "./validate.js";
 
 export class Layer {
   readonly overrides = new Map<string, unknown>();
@@ -212,16 +212,6 @@ export class Layer {
     const raw = this.text.slice(value.start, value.end);
     if (this.badWarned.get(entry.key) === raw) return;
     this.badWarned = new Map(this.badWarned).set(entry.key, raw);
-    this.log.warn(
-      this.t(
-        'Cannot use {key} of "{file}": this setting{requirement}, so its default is in force (wrote {raw})',
-        {
-          file: this.where,
-          key: entry.key,
-          requirement: requirementOf(entry, this.t),
-          raw,
-        },
-      ),
-    );
+    this.log.warn(ignoredValueWarning(entry, entry.key, this.where, raw, this.t));
   }
 }

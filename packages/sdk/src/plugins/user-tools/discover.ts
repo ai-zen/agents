@@ -119,7 +119,10 @@ async function loadToolFile(
     options.log.warn(
       options.translator("[usertools] {path} — failed to load — {why}", {
         path: filepath,
-        why: describe(cause),
+        why:
+          cause instanceof UserToolExitError
+            ? userToolExitMessage(cause, options.translator)
+            : describe(cause),
       }),
     );
     return undefined;
@@ -139,14 +142,29 @@ async function mayExportTool(filepath: string): Promise<boolean> {
 }
 
 class UserToolExitError extends Error {
-  constructor(code?: number, file?: string) {
+  constructor(
+    readonly code: number | undefined,
+    readonly file: string | undefined,
+  ) {
     super(
-      `评估用户工具文件时调用了 process.exit(${code ?? "?"})` +
-        (file === undefined ? "" : `：${file}`) +
-        " —— 该调用已被拦截，以免宿主进程退出",
+      `Evaluating the user tool file called process.exit(${code ?? "?"})` +
+        (file === undefined ? "" : ` in ${file}`) +
+        ": the call was intercepted so the host process would not exit",
     );
     this.name = "UserToolExitError";
   }
+}
+
+function userToolExitMessage(error: UserToolExitError, t: Translator): string {
+  return error.file === undefined
+    ? t(
+        "Evaluating the user tool file called process.exit({code}): the call was intercepted so the host process would not exit",
+        { code: error.code ?? "?" },
+      )
+    : t(
+        "Evaluating the user tool file called process.exit({code}) in {file}: the call was intercepted so the host process would not exit",
+        { code: error.code ?? "?", file: error.file },
+      );
 }
 
 const importingFile = new AsyncLocalStorage<string>();

@@ -17,7 +17,12 @@ export interface RowCells {
 
   readonly fileKey?: string;
 
-  readonly fromFile?: (value: unknown, where: string, log: Log) => Record<string, unknown>;
+  readonly fromFile?: (
+    value: unknown,
+    where: string,
+    log: Log,
+    t: Translator,
+  ) => Record<string, unknown>;
 
   readonly checkFile?: (document: Record<string, unknown>, t: Translator) => void;
 }

@@ -10,7 +10,6 @@ import { MemoryStore } from "../memory-store/MemoryStore.js";
 import { pathsUnder, seedCatalog, tempDir, testSeed, writeSettings } from "../../../test/bed.js";
 import { MemoryStorePlugin } from "../memory-store/index.js";
 import { MemoryBlobsPlugin } from "../memory-blobs/index.js";
-import { en } from "../../app/translator/en.js";
 
 const opened: { readonly root: string; readonly app: App }[] = [];
 
@@ -88,8 +87,8 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["en", "zh"],
       default: "en",
-      title: en["语言"],
-      label: en["宿主输出内容使用的语言"],
+      title: "Language",
+      label: "The language of the host's own output",
       value: "en",
       layer: "default",
     });
@@ -100,8 +99,8 @@ describe("设置这一域装进一台真根", () => {
       type: "string",
       values: ["detailed", "brief"],
       default: "detailed",
-      title: en["显示级别"],
-      label: en["终端回复的显示级别（详细 / 简洁）"],
+      title: "View mode",
+      label: "How much detail the terminal shows for a reply (detailed / brief)",
       value: "detailed",
       layer: "default",
     });
@@ -110,8 +109,9 @@ describe("设置这一域装进一台真根", () => {
       key: "bell_on_idle",
       type: "boolean",
       default: true,
-      title: en["空闲响铃"],
-      label: en["一轮结束或需要作答时，若已经十秒没有按键就在终端响铃"],
+      title: "Idle bell",
+      label:
+        "Ring the terminal bell when a round ends or an answer is needed, if no key has been pressed for ten seconds",
       value: true,
       layer: "default",
     });
@@ -120,9 +120,9 @@ describe("设置这一域装进一台真根", () => {
       type: "number",
       range: { min: 0 },
       default: 10,
-      title: en["子会话回收"],
+      title: "Child session reclaim",
       label:
-        en["非主会话的叶子会话空闲多少分钟后只从内存停掉 agent（记录与历史保留）；0 表示不回收"],
+        "How many idle minutes a leaf session of a non-root branch gets before its agent is stopped in memory only (records and history are kept); 0 disables reclaim",
       value: 10,
       layer: "default",
     });
@@ -130,8 +130,9 @@ describe("设置这一域装进一台真根", () => {
       key: "attend_silences_reply",
       type: "boolean",
       default: true,
-      title: en["值守时屏蔽回话"],
-      label: en["查看子会话（值守）时，是否屏蔽该子会话对父会话的自动回话"],
+      title: "Silence replies while attended",
+      label:
+        "Whether viewing a child session (attending it) suppresses its automatic answer back to the parent session",
       value: true,
       layer: "default",
     });
@@ -142,9 +143,9 @@ describe("设置这一域装进一台真根", () => {
 
     const english = await app.settings.rowsOf();
     expect(english.find((row) => row.key === "auto_title")?.label).toBe(
-      en["新会话首次回复后是否自动生成会话名称"],
+      "Whether a new session is given a name automatically after the first reply",
     );
-    expect(english.find((row) => row.key === "auto_title")?.title).toBe(en["自动命名"]);
+    expect(english.find((row) => row.key === "auto_title")?.title).toBe("Automatic naming");
 
     await app.settings.write("language", "zh");
     const chinese = await app.settings.rowsOf();

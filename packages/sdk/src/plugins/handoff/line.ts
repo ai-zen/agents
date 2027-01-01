@@ -1,4 +1,5 @@
 import type { Log } from "../../app/ports.js";
+import type { Translator } from "../../app/translator/index.js";
 
 export function lineInFile(
   value: unknown,
@@ -6,9 +7,16 @@ export function lineInFile(
   where: string,
   log: Log,
   fallback: number,
+  t: Translator,
 ): number {
   if (value === undefined) return fallback;
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) return Math.floor(value);
-  log.warn(`无法读取「${where}」的 ${path}：它不是非负数，改用 ${fallback}`);
+  log.warn(
+    t('Could not read {path} of "{where}": it is not a non-negative number; using {fallback}', {
+      path,
+      where,
+      fallback,
+    }),
+  );
   return fallback;
 }

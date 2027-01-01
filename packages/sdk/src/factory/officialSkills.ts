@@ -387,7 +387,7 @@ export const OFFICIAL_SKILLS: readonly FactorySkillDocument[] = [
           "",
           "- Tasks are private to the session that created them (`created_by`): other sessions' tasks are not listed, updated or deleted.",
           '- `target: "self"` delivers to the caller\'s session (waking it if needed); `target: "new-session"` creates a root session each time it fires. If the target session or workspace no longer exists, the task is disabled and the error is recorded.',
-          '- Delivery is a high-priority message with source label `定时任务` (the host\'s translation of "scheduled task").',
+          "- Delivery is a high-priority message with source label `scheduled task`.",
           "- Each task records `last_run_at`, `last_status` (`ok`, `error`, `skipped`) and `last_error`.",
           "- While any enabled task exists, the host keeps the machine from idle sleep (`keep_awake`, default `true`; the screen can still turn off). The user manages all tasks in the desktop app's settings or through the client.",
           "- The user can read and edit tasks through the host's `schedule.*` procedures from the desktop app; your tools only see your own.",

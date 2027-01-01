@@ -555,7 +555,7 @@ export class Sessions {
       throw this.reasoningLevelError(
         "reasoning-level-invalid",
         'Cannot set reasoning_level "{level}" for session "{session_id}": model "{model_id}" does not declare that level; the declared levels are {levels}',
-        { ...params, levels: declared.join("、") },
+        { ...params, levels: declared.join(this.app.translator.t(", ")) },
         { levels: declared },
       );
     }
@@ -1252,7 +1252,7 @@ export class Sessions {
   }
 }
 
-const CLIENT_PROMPT_SOURCE_LABEL = "客户端提示词";
+const CLIENT_PROMPT_SOURCE_LABEL = "client prompt";
 
 function clientSystemPromptMessage(text: string): AgentNS.Message {
   return new Message({

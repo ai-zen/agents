@@ -508,7 +508,7 @@ describe("转发那一串帧的先后", () => {
     const blocks = contentOf(wire.seen[at]!) as { type: string; text?: string }[];
     expect(blocks[0]?.type).toBe("text");
     expect(blocks[0]?.text).toContain("asset-gone");
-    expect(blocks[0]?.text).toContain("无法取得");
+    expect(blocks[0]?.text).toContain("could not get");
 
     expect(at).toBeLessThan(chunkAt(wire.seen, "后面那句话"));
 
