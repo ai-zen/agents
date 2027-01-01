@@ -357,7 +357,7 @@ describe("语言按项目那一份说", () => {
       /does not satisfy the form/,
     );
 
-    expect(bed.app.translator.t("请选择交接方式")).toBe("请选择交接方式");
+    expect(bed.app.translator.t("Choose a handoff method")).toBe("请选择交接方式");
   }, 60_000);
 });
 

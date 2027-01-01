@@ -214,6 +214,9 @@ export class Sessions {
 
   private readonly rowObservers = new Set<(change: RowChange) => void>();
 
+  // patch 是读改写：同一段会话的并发写必须串行，否则 touch 会把同时改掉的名字盖回旧行
+  private readonly patchChains = new Map<string, Promise<void>>();
+
   private readonly reclaimTimer: ReturnType<typeof setInterval>;
 
   constructor(private readonly app: SessionsDeps) {
@@ -432,6 +435,21 @@ export class Sessions {
   }
 
   async patch(id: string, changes: SessionPatch): Promise<SessionRow> {
+    const previous = this.patchChains.get(id) ?? Promise.resolve();
+    const run = previous.then(() => this.patchNow(id, changes));
+    const tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.patchChains.set(id, tail);
+    try {
+      return await run;
+    } finally {
+      if (this.patchChains.get(id) === tail) this.patchChains.delete(id);
+    }
+  }
+
+  private async patchNow(id: string, changes: SessionPatch): Promise<SessionRow> {
     const row = await this.mustRow(id);
     const next: SessionRow = {
       ...row,
