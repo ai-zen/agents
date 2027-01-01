@@ -23,7 +23,7 @@
 防护线以绝对 token 数计量，统计对象为最近一条 assistant 消息的 `usage.prompt_tokens`。用量达到或超过防护线时，`innerLoopStart` 阶段拦截本次请求，并把下列说明作为原因返回：
 
 ```
-本次请求未发送：输入使用了 {used} tokens，超过防护阈值 {guard}。请更换模型、交接本会话或清空历史后重试。
+This request was not sent: the input used {used} tokens, exceeding the guard threshold of {guard}. Switch models, hand off this session, or clear the history, then try again.
 ```
 
 同一时刻还会向该会话推送一条 `guard-blocked` 警告通知，正文与拦截原因相同。同一个 Agent 的用量与防护线都没变时只保留一条通知，用量变化后按新的数值重新推送。会话中还没有任何 assistant 消息时不判定。

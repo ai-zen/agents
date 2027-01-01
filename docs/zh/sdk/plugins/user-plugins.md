@@ -61,7 +61,7 @@
 | `state` | `installed` / `disabled` / `failed` |
 | `reason` | 失败原因，失败时出现（状态文件损坏时不带原因），例如 `manifest-missing`、`manifest-id-mismatch`、`manifest-entry-outside`、`entry-unloadable`、`entry-not-install`、`id-is-factory`、`install-threw`、`requires-missing`，会转换为可读文案 |
 
-`plugins.json` 无法读取、不是有效 JSON 或结构不符合 `{ "disabled": ["id", …] }` 时，所有用户插件都不安装（`state` 为 `failed`、`enabled` 为 `false`），`userPlugins.list` 的顶层 `stateError` 说明原因，日志中记录一条 `没有任何用户插件被安装：{why}`；此时写入启停状态的过程返回 `config-unreadable`，不写入任何内容。
+`plugins.json` 无法读取、不是有效 JSON 或结构不符合 `{ "disabled": ["id", …] }` 时，所有用户插件都不安装（`state` 为 `failed`、`enabled` 为 `false`），`userPlugins.list` 的顶层 `stateError` 说明原因，日志中记录一条 `No user plugin was installed: {why}`；此时写入启停状态的过程返回 `config-unreadable`，不写入任何内容。
 
 ## 管理过程
 
@@ -77,8 +77,8 @@
 
 | 情况 | 结果 |
 |---|---|
-| `plugin_id` 是出厂插件 | `plugin-not-toggleable`（`无法停用出厂插件「{id}」：出厂插件由产品预置，不能停用`），不写入状态文件 |
-| 当前层级没有该 `plugin_id` 的用户插件 | `plugin-missing`（`当前层级没有 id 为「{id}」的用户插件`） |
+| `plugin_id` 是出厂插件 | `plugin-not-toggleable`（`Cannot disable factory plugin "{id}": factory plugins ship with the product and cannot be disabled`），不写入状态文件 |
+| 当前层级没有该 `plugin_id` 的用户插件 | `plugin-missing`（`This layer has no user plugin with id "{id}"`） |
 | `plugins.json` 已损坏 | `config-unreadable`，不写入任何内容 |
 | 停用的插件仍被其他插件依赖 | 卸载被拒绝（`plugin-in-use`），状态文件不变，其余插件不受影响 |
 | 启用的插件依赖未装齐、入口有问题或 `install` 抛出 | 不报错：该行停在 `state: "failed"`，`reason` 说明原因 |
@@ -95,7 +95,7 @@
 export default {
   install(app) {
     app.pipeline("unknownTool", async (ctx, next) => {
-      if (ctx.tool_call.function?.name === "hello") return "hello（该工具不存在，请使用可用工具完成工作）";
+      if (ctx.tool_call.function?.name === "hello") return "Tool \"hello\" does not exist.";
       return await next();
     });
   },

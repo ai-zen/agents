@@ -47,7 +47,7 @@ sdk 还有两档测试：`pnpm --filter @ai-zen/agents-sdk test:e2e`（`vitest.e
 `host` 没有用例，也没有 `test` 脚本（`pnpm -r test` 跑的是 core / relay / sdk 三包）。host 的 `build` 是
 `tsc -p tsconfig.build.json && rolldown -c rolldown.config.mjs`（先编类型再打包）。
 
-基线（本机 2 核）：`sdk` 83 个测试文件（`src` 里 81 个 + `test/e2e-*` 2 个）；`core` 3 个；`relay` 2 个。
+基线（本机 2 核）：`sdk` 86 个测试文件（`src` 里 84 个 + `test/e2e-*` 2 个）；`core` 3 个；`relay` 2 个。
 用例条数与墙钟随改动浮动，跑之前以当次实测为准。`sdk` 的两个 vitest 配置都是 `isolate: false`、
 文件级并行限在 `maxWorkers: 2` —— **别同时跑两套 vitest**，e2e 那档也要等默认套件跑完。两个配置都会
 先读 `packages/sdk/.env.local`（`dotenv`），本机服务的地址与密钥放那里。客户端那一仓（`ai-zen/cli`）

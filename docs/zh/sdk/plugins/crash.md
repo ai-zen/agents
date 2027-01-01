@@ -24,17 +24,17 @@
 | `error` | `name`、`message`、`stack`；`AgentError` 另带 `code`；有 `cause` 时一并记录（同为 Error 时展开，否则转为字符串） |
 | `messages` | 失败时该会话的全部消息（`Error` 实例按上一行的形式展开） |
 
-失败消息对应的错误优先取该条消息上附带的 Error，取不到时使用事件带来的 `code`、`reason` 与 `message_id`。写入失败时只记录一行日志（`无法在「{dir}」下写入会话「{session_id}」的错误现场：{why}`），不推送通知。
+失败消息对应的错误优先取该条消息上附带的 Error，取不到时使用事件带来的 `code`、`reason` 与 `message_id`。写入失败时只记录一行日志（`Cannot write the crash dump of session "{session_id}" under "{dir}": {why}`），不推送通知。
 
 ## 通知
 
 转储成功后推送一条 `warning` 级通知，`duration_ms` 为 `null`，正文为：
 
 ```
-会话发生错误，错误现场已写入 {path}：其中包含出错时的消息与错误信息。
+The session encountered an error; a crash capture was written to {path}, containing the messages at the time of the failure and the error.
 ```
 
-同一会话再次失败时，先清除原有的 `crash-dump` 通知再推送新的一条，因此该会话始终只保留一条指向最新文件的记录。上报失败时记录一行日志（`无法上报会话「{session_id}」的错误现场「{file}」：{why}`）。
+同一会话再次失败时，先清除原有的 `crash-dump` 通知再推送新的一条，因此该会话始终只保留一条指向最新文件的记录。上报失败时记录一行日志（`Cannot report the crash dump "{file}" of session "{session_id}": {why}`）。
 
 ## 与其他模块的关系
 

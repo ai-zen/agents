@@ -215,7 +215,7 @@ connectHost(url: string, options: { token: string; t?: Translator })
   : Promise<{ client: TRPCClient<HostRouter>; socket: TRPCWebSocketClient }>
 ```
 
-It creates a `createWSClient` with `connectionParams` set to `{ token }` and attaches a `wsLink` to `createTRPCClient<HostRouter>`; the keep-alive interval is 5000 ms with a 3000 ms pong timeout, and the reconnect delays are 0, 250, 500 and 1000 ms (capped at 1000 ms). When the first connection fails, it throws `Cannot connect to the host "{url}": {why}` right away and closes the socket (`t` defaults to pass-through, so the untranslated text of that message is Chinese: `无法连接宿主「{url}」：{why}`). The `socket` in the return value has to be `close()`d by the caller; reconnection after a drop, pending calls and resuming subscriptions are handled by tRPC's `createWSClient`.
+It creates a `createWSClient` with `connectionParams` set to `{ token }` and attaches a `wsLink` to `createTRPCClient<HostRouter>`; the keep-alive interval is 5000 ms with a 3000 ms pong timeout, and the reconnect delays are 0, 250, 500 and 1000 ms (capped at 1000 ms). When the first connection fails, it throws `Cannot connect to the host "{url}": {why}` right away and closes the socket (`t` defaults to pass-through). The `socket` in the return value has to be `close()`d by the caller; reconnection after a drop, pending calls and resuming subscriptions are handled by tRPC's `createWSClient`.
 
 ### ensureHost
 

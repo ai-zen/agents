@@ -214,7 +214,7 @@ connectHost(url: string, options: { token: string; t?: Translator })
   : Promise<{ client: TRPCClient<HostRouter>; socket: TRPCWebSocketClient }>
 ```
 
-内部创建 `createWSClient`：`connectionParams` 为 `{ token }`，`wsLink` 挂到 `createTRPCClient<HostRouter>`，keep-alive 间隔 5000 ms、pong 超时 3000 ms、重连延迟依次为 0、250、500、1000 ms（上限 1000 ms）。首次连接失败时立即以 `无法连接宿主「{url}」：{why}` 抛出（`t` 缺省为透传，即中文源串），并关闭 socket。返回值中的 `socket` 需由调用方 `close()`；断线重连、挂起调用与订阅续跑由 tRPC 的 `createWSClient` 负责。
+内部创建 `createWSClient`：`connectionParams` 为 `{ token }`，`wsLink` 挂到 `createTRPCClient<HostRouter>`，keep-alive 间隔 5000 ms、pong 超时 3000 ms、重连延迟依次为 0、250、500、1000 ms（上限 1000 ms）。首次连接失败时立即以 `Cannot connect to the host "{url}": {why}` 抛出（`t` 缺省为透传），并关闭 socket。返回值中的 `socket` 需由调用方 `close()`；断线重连、挂起调用与订阅续跑由 tRPC 的 `createWSClient` 负责。
 
 ### ensureHost
 
@@ -224,7 +224,7 @@ ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt>
 
 `EnsureHostOptions` 字段：`entry`（本地宿主入口脚本）、`range`（npm 版本范围）、`flags`（传给 `app` 的参数，缺省为 `--port 0`）、`log`（日志行回调）、`onStage`（阶段回调）、`signal`（中止信号）、`t`（翻译器）。`HostLaunchStage` 取 `resolving`、`downloading`、`installing`、`starting`、`migrating`、`connected`；`ensureHost` 自身会报告 `resolving`、走 `npx` 时的 `downloading` 与 `installing`、等待期间的 `migrating`（数据库旁出现迁移标记 `ai-zen.db.migrating` 且其中的 pid 存活时，20 秒时限在迁移期间重新计时），以及发现文件出现后的 `starting`（`connected` 留给调用方在建立连接后自己报告）。`HostAt` 为 `{ info: HostFileInfo; logFile: string; spawned?: ChildProcess }`。
 
-行为：`run/host.json` 存在且其中 `pid` 存活时直接返回；否则若 `run/app.lock` 的持有者存活（另一个进程正在启动），监视 `run/` 等它写出发现文件，20 秒内未出现则报错 `无法连接由 pid {pid} 持有的 App：{ms} 毫秒后仍未出现「{hostFile}」（其输出见「{spawnLog}」）`；否则按以下优先级选择启动方式 —— 存在版本锁定 `run/next-version.json` 时使用 `npx -y @ai-zen/agents-host@<锁定版本> app --ai-zen-dir <数据根> <flags>`；否则给了 `entry` 时使用 `node <entry> app --ai-zen-dir <数据根> <flags>`；否则给了非空 `range` 时使用 `npx -y @ai-zen/agents-host@<range> app --ai-zen-dir <数据根> <flags>`；三者都没有时抛出 `无法启动宿主：没有给宿主入口，也没有提供宿主版本范围（range）`。子进程输出写入 `logs/app.log`（`hostLogFile(paths)`），通过监视 `run/` 目录与数据库所在目录等待 `host.json` 出现且 `pid` 变化，最长 20 秒（宿主迁移数据库结构期间不断顺延）；子进程在写入发现文件之前退出时报错并指向该日志，超时报错 `无法启动宿主：数据根「{dataRoot}」上的宿主在 {ms} 毫秒内没有写入「{hostFile}」；其输出位于「{spawnLog}」`；子进程以退出码 75 结束时重新启动一次（`UPGRADE_EXIT_CODE`），第二次仍未生成发现文件则报错并指向该日志。
+行为：`run/host.json` 存在且其中 `pid` 存活时直接返回；否则若 `run/app.lock` 的持有者存活（另一个进程正在启动），监视 `run/` 等它写出发现文件，20 秒内未出现则报错 `Cannot reach the app held by pid {pid}: no discovery file at "{hostFile}" after {ms}ms (see the log: {spawnLog})`；否则按以下优先级选择启动方式 —— 存在版本锁定 `run/next-version.json` 时使用 `npx -y @ai-zen/agents-host@<锁定版本> app --ai-zen-dir <数据根> <flags>`；否则给了 `entry` 时使用 `node <entry> app --ai-zen-dir <数据根> <flags>`；否则给了非空 `range` 时使用 `npx -y @ai-zen/agents-host@<range> app --ai-zen-dir <数据根> <flags>`；三者都没有时抛出 `Cannot start the host: no host entry was given and no host version range either`。子进程输出写入 `logs/app.log`（`hostLogFile(paths)`），通过监视 `run/` 目录与数据库所在目录等待 `host.json` 出现且 `pid` 变化，最长 20 秒（宿主迁移数据库结构期间不断顺延）；子进程在写入发现文件之前退出时报错并指向该日志，超时报错 `Cannot start the host: the host under the data root "{dataRoot}" did not write "{hostFile}" within {ms}ms; its output is in "{spawnLog}"`；子进程以退出码 75 结束时重新启动一次（`UPGRADE_EXIT_CODE`），第二次仍未生成发现文件则报错并指向该日志。
 
 `runningHost(paths, options?)` 只查不拉起：发现文件存活时返回其 `HostFileInfo`，否则在 `app.lock` 持有者存活时等它写出发现文件（行为与 `ensureHost` 的就绪判定相同），否则返回 `undefined`。`localHostOf(paths, givenToken?)` 是一次判定的唯一入口：依次返回 `unreadable`（读发现文件失败，带 `cause`）、`missing`、`dead`（带 `info`）、`no-token`（带 `info`）或 `ok`（带 `info` 与 `token`；给了 `givenToken` 时不再读令牌文件）。
 
@@ -232,7 +232,7 @@ ensureHost(paths: Paths, options?: EnsureHostOptions): Promise<HostAt>
 
 `readHostFile(path)` 解析 `<数据根>/v2/run/host.json`：`{ pid, url, version, dataRoot, started_at }`（zod 校验，文件不存在或字段不符时返回 `undefined`；非 `ENOENT` 的读取错误照常抛出）。`writeHostFile` / `clearHostFile` 以临时文件加重命名写入、直接删除。`isProcessAlive(pid)` 通过 `process.kill(pid, 0)` 判断，`ESRCH` 之外的错误视为存活。`localToken(tokenFile)` 读取 `run/token` 并去除首尾空白（文件不存在时返回空字符串，两个函数均由包根入口导出）；`ensureLocalToken(credentials, file)` 在文件内容不是有效令牌时新建一条 note 为 `local` 的凭证并以 `0600` 写入。
 
-令牌通过握手参数传递：服务端在每次连接上读取 `connectionParams.token` 作为 `ConnectionContext.token`，每条 `hostProcedure` 校验，缺少或无效时返回 `unauthorized`（文案 `宿主访问令牌无效`）。
+令牌通过握手参数传递：服务端在每次连接上读取 `connectionParams.token` 作为 `ConnectionContext.token`，每条 `hostProcedure` 校验，缺少或无效时返回 `unauthorized`（文案 `invalid host access token`）。
 
 ### host.initialize
 

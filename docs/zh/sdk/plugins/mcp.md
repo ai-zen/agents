@@ -31,10 +31,10 @@
 - 服务器尚未连接时调用其他工具，返回 `Call load_mcp to connect "<name>" first`。
 - `call_mcp_tool` 与别名 `mcp__<server>__<tool>` 等价（别名由 `unknown-tool-hint` 插件转换）。`arguments` 需为 JSON 对象字符串：解析失败返回 `❌ call_mcp_tool: arguments is not valid JSON (...); expected a JSON object string such as {"key":"value"}`，解析结果不是对象时返回 `❌ call_mcp_tool: arguments must be a JSON object string, got: ...`。
 - 文本输出合计超过 `max_tool_output` 时写入系统临时目录下的 `ai-zen/tool-output/<tool>-<stamp>-<rand>/result.txt`，并返回带 `outputTooLarge`、`warning`、`files`、`chars` 与头尾预览（`head`、`tail`、`omitted`）的 JSON；媒体块保留在结果中。图片存为素材并以图片内容块返回，当前模型不支持图片输入时降级为文本 `[Image] <filename> (the current model does not support image input; use a vision-capable model to view it)`；其他媒体以 base64 文件块内联。
-- 触发长时任务的调用返回 `{"task":true,"task_id":"...","hint":"..."}`。任务到达终态（`completed` / `failed` / `cancelled`）时，以高优先级、来源 `{ kind: "tool", label: "mcp:<服务器名>" }` 向发起会话推送消息，内容以 `「{server}」上的 MCP 任务 {task_id} {status}` 开头，完成后附上取回结果所需的参数；发起会话已不存在时记录 `[mcp] 「{server}」的 MCP 任务「{task_id}」已结束，但发起它的会话「{session_id}」已不在；通知被丢弃`。
-- `get_mcp_task_result` 在任务未结束时等待；任务不是本次运行发起的、或在本进程获知前已结束时返回 `❌ Failed to get the result of task "<task_id>" on "<server>": ...`（其中原因为 `MCP 服务器「{server}」上不存在任务「{task_id}」：该任务不是本次运行发起的，或在本进程获知前已结束`）。`cancel_mcp_task` 成功时返回 `{"task_id":"...","cancelled":true}`。
+- 触发长时任务的调用返回 `{"task":true,"task_id":"...","hint":"..."}`。任务到达终态（`completed` / `failed` / `cancelled`）时，以高优先级、来源 `{ kind: "tool", label: "mcp:<服务器名>" }` 向发起会话推送消息，内容以 `MCP task {task_id} on "{server}" {status}` 开头，完成后附上取回结果所需的参数；发起会话已不存在时记录 `[mcp] MCP task "{task_id}" of "{server}" ended, but session "{session_id}" that started it is gone; the notice is dropped`。
+- `get_mcp_task_result` 在任务未结束时等待；任务不是本次运行发起的、或在本进程获知前已结束时返回 `❌ Failed to get the result of task "<task_id>" on "<server>": ...`（其中原因为 `MCP server "{server}" has no task "{task_id}": the task was not started by this run, or it ended before this process learned of it`）。`cancel_mcp_task` 成功时返回 `{"task_id":"...","cancelled":true}`。
 - 服务器发起的表单请求经 `app.forms.askAwaitable` 挂到发起会话（`blocking: true`），同一会话同时只能有一张表单；没有会话、会话不在运行、已有表单、`mode: "url"` 或无法呈现时，一律回 `cancel` 并记录告警。本宿主只声明 elicitation 能力，sampling 与 roots 请求被拒绝。
-- 连接按（工作目录、服务器名）保持：同一连接的并发 `connect` 共用一次建连；建连超时 60000 毫秒；空闲后在 `stdio` 30 分钟、`http` 与 `sse` 5 分钟断开；每次工具调用与命中已有清单都会重置空闲计时。服务器断开时记录 `[mcp] MCP 服务器「{name}」已断开`。
+- 连接按（工作目录、服务器名）保持：同一连接的并发 `connect` 共用一次建连；建连超时 60000 毫秒；空闲后在 `stdio` 30 分钟、`http` 与 `sse` 5 分钟断开；每次工具调用与命中已有清单都会重置空闲计时。服务器断开时记录 `[mcp] MCP server "{name}" disconnected`。
 
 ## 配置路由
 
@@ -53,7 +53,7 @@
 ## 工作区刷新
 
 - 来源 `discover(cwd)` 重新读取各层，并对已移除或定义发生变化的服务器断开连接；判断变化时忽略 `id` 与 `description`。断开时记录 `[mcp] Dropped {count} connection(s) in "{cwd}": {names}`。
-- `workspace.refreshed` 事件未带 `cwd` 时记录 `workspace.refreshed 事件未带 cwd：MCP 列表未被重新读取`。
+- `workspace.refreshed` 事件未带 `cwd` 时记录 `workspace.refreshed arrived without a "cwd": the MCP list was not read again`。
 
 ## 使用与配置
 

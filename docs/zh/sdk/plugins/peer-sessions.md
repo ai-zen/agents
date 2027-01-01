@@ -33,7 +33,7 @@
 
 ## 行为要点
 
-- 调用方必须属于某个会话：`ctx.session_id` 缺失时 `post_message` 与 `wake_session` 抛出错误（`无法使用「{tool}」：该 agent 不属于任何会话（被作为工具派出的 agent，通过调用它的会话通信）`），`create_session` 则以 `no-caller` 拒绝。
+- 调用方必须属于某个会话：`ctx.session_id` 缺失时 `post_message` 与 `wake_session` 抛出错误（`Cannot use "<tool>": this agent belongs to no session (an agent dispatched as a tool communicates through the session that called it)`），`create_session` 则以 `no-caller` 拒绝。
 - 回答自动回投：会话的创建者（其 `lineage` 指向的会话）是它的「主人」。子会话每次产生新的 assistant 回答（在 agent 进入 `idle` 时取最近一条 assistant 文本）时，宿主把该回答作为一条来自子会话的消息投给主人；同一条回答只投一次。有人值守的子会话是例外：值守期间产生的回答留在它自己那里，不投给主人（见[值守](../../host/guide/sessions.md#值守)）。`post_message` 在消息被对方收下后即返回，`create_session` 也不等待子会话的回答。
 - 层级不限：子会话同样可以获得这五个工具，也可以再创建子会话；回答只回到直接创建它的那一层。
 - `update_session` 不限归属：只要知道 `session_id`，任何会话都能修改任何会话。写 `name` 时 `name_source` 记为 `user`，自动命名不再覆盖它；写 `lineage` 即换父会话（`null` 为主会话），此后该会话空闲且无人值守时的回答改投新的父会话，`post_message` 的 `owned` 也随之改判，升格为主会话后不再自动回投、也不再被自动回收；其余字段（历史、工具、助手、工作区、自动交接开关）不变。

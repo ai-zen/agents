@@ -30,6 +30,14 @@ builds to one bundled executable, so it runs with no installed dependencies.
 - `stop` and the other commands use the SDK's `runningHost(paths)` and `localHostOf(paths)` — one lookup for discovery file + live pid + local token — instead of repeating the checks in each command.
 - Fields crossing between the host commands, the SDK and the files on disk are `snake_case`; the host's own CLI grammar and its English command sentences are unchanged, except the startup failure sentences now come from `ensureHost` (see the host reference).
 
+### 🛡️ Fixed
+
+- `--host` and `--public` are refused together in the `serve` / `app` command line: either one already picks the listen address, so giving both now answers `Cannot read command line: --host already picks the listen address, do not give --public as well` (or the reverse) instead of letting one silently win. The check is shared with the relay CLI.
+
+### ✨ The app's text follows the SDK's English sources
+
+- The text the app writes (log lines, notices, errors, setting titles and labels) is now written as English source strings in the SDK and translated into Chinese from one table; `language` defaults to `en`, and an unknown language tag falls back to `en` with a one-time warning. Text the model sees stays in English regardless of `language`. See the SDK changelog for the full picture.
+
 ## [0.1.0] - 2026-11-09
 
 First extraction step. The package exists so that CLI and Desktop stop maintaining two

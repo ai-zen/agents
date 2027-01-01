@@ -10,7 +10,7 @@ locale: zh
 
 ## 命令与参数位置
 
-命令行输出（用法与报错）为英文，中文仅见于日志与错误对象的翻译文案；`--help` 输出完整的用法说明。
+命令行输出（用法与报错）为英文；日志与错误对象以英文源串写出、随宿主语言翻出，本页引用的是英文原文。`--help` 输出完整的用法说明。
 
 ```
 usage: agents-host <command> [options]
@@ -178,18 +178,18 @@ agents-host send --session <id|name> [--priority high|low] [--source <label>] \
 | `--host 127.0.0.1`（默认） | 监听前写入 `run/token`（`ensureLocalToken`，note 为 `local`，权限 `0600`） | 经 `run/token` 由本机命令（`stop`、`send`、`acp`）自动携带 |
 | 其他 `--host` 或 `--public` | 不写入 | 需先执行 `agents-host token create --note <说明>`，把明文令牌交给连接的设备 |
 
-令牌优先级：本机令牌先落盘再绑定端口，写不进去时立即失败，不会先占用端口。每条 `hostProcedure` 都校验握手参数中的 `token`，缺少、不属于本机或已撤销时返回 `unauthorized`（文案 `宿主访问令牌无效`）。宿主仅提供明文 WebSocket，不提供 TLS；跨网络访问请使用[中继](../relay/reference.md)或在宿主机前部署反向代理，直接启用 `--public` 属不推荐的部署方式。
+令牌优先级：本机令牌先落盘再绑定端口，写不进去时立即失败，不会先占用端口。每条 `hostProcedure` 都校验握手参数中的 `token`，缺少、不属于本机或已撤销时返回 `unauthorized`（文案 `invalid host access token`）。宿主仅提供明文 WebSocket，不提供 TLS；跨网络访问请使用[中继](../relay/reference.md)或在宿主机前部署反向代理，直接启用 `--public` 属不推荐的部署方式。
 
 ## 升级与版本锁定
 
 `upgrades.upgrade`（由 `UpgradesPlugin` 提供，入参 `{ version }`）按以下规则处理：
 
-1. `version` 必须匹配 `^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$`，否则返回 `HostError("version-invalid")`，文案 `「<version>」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号`；
-2. 与已安装版本相同视为可用，否则以 `GET https://registry.npmjs.org/@ai-zen/agents-host/<version>` 校验，非 2xx 或请求失败时返回 `HostError("version-not-available")`，文案 `无法升级到「<version>」：registry 中没有该版本，磁盘上也不是该版本`（registry 访问失败另写一条告警 `无法访问「<url>」上的 registry：<原因>`）；
+1. `version` 必须匹配 `^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$`，否则返回 `HostError("version-invalid")`，文案 `"<version>" is not a valid concrete version: the client chooses versions, and the host accepts explicit version numbers only`；
+2. 与已安装版本相同视为可用，否则以 `GET https://registry.npmjs.org/@ai-zen/agents-host/<version>` 校验，非 2xx 或请求失败时返回 `HostError("version-not-available")`，文案 `Cannot upgrade to "<version>": the registry has no such version, and neither does the disk`（registry 访问失败另写一条告警 `Cannot reach the registry for "<url>": <原因>`）；
 3. 可用时写入 `run/next-version.json`（`{ version, requestedAt }`），返回 `{ version, restarting: true }`，随后通过生命周期端口以退出码 `75` 退出。
 
 版本锁定的生命周期：`UpgradesPlugin` 在 `install` 中读取锁定文件，若锁定版本与已安装版本相同则删除；正常停止（`uninstall`）时若并非正在升级也会删除锁定记录。下次启动时若锁定版本仍与已安装版本不同，启动器或 `ensureHost` 会按 `npx -y @ai-zen/agents-host@<锁定版本>` 拉起该版本。
 
 `--launcher` 的作用是向客户端声明本机存在启动器：携带该选项启动时 `host.initialize` 的应答中 `launcher` 为 `true`，客户端据此判断升级退出后由启动器重新安装并启动宿主；未携带时宿主的退出码 75 需由外部流程处理。`ensureHost` 自身也会在子进程以 75 退出时重新启动一次。
 
-生命周期端口：`host.shutdown` 与升级退出都依赖启动时传入的 `requestShutdown` / `requestExit`。自行嵌入 SDK 且未接入时，`host.shutdown` 返回 `HostError("lifecycle-missing")`（`该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程`）；该错误码只涉及 `host.shutdown`，其余错误码不因缺少生命周期端口而变化。
+生命周期端口：`host.shutdown` 与升级退出都依赖启动时传入的 `requestShutdown` / `requestExit`。自行嵌入 SDK 且未接入时，`host.shutdown` 返回 `HostError("lifecycle-missing")`（`This host does not support "host.shutdown": it was started without a lifecycle port, so the process cannot be stopped or upgraded`）；该错误码只涉及 `host.shutdown`，其余错误码不因缺少生命周期端口而变化。

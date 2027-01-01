@@ -95,7 +95,7 @@ Errors and edge cases of `userPlugins.setEnabled`:
 export default {
   install(app) {
     app.pipeline("unknownTool", async (ctx, next) => {
-      if (ctx.tool_call.function?.name === "hello") return "hello（该工具不存在，请使用可用工具完成工作）";
+      if (ctx.tool_call.function?.name === "hello") return "Tool \"hello\" does not exist.";
       return await next();
     });
   },

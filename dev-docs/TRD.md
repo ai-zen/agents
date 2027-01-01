@@ -170,9 +170,9 @@
 
 ## 十五、i18n
 
-**原生语言是英语。** 用户可见的文案（日志、通知、抛给调用方的错误、设置项 `title` / `label`、ACP 客户端文案）以英文为源串写，经 `t(...)` 出：有 `app` 的地方用 `app.translator.t`，会话上下文用 `app.translator.at(where)`（语言取自该 scope 的 `settings.language`，每次调用现读，不是快照）；纯函数接一个 `t: Translator = passThrough` 参数（缺省返回英文源串并按参数填占位符），由调用方把自己手上的 `t` 传下来。中文译文在 `app/translator/zh.ts`（`Record<英文源串, 中文译文>`）；查表顺序是已登记的各语言表 →（`language` 为 `zh` 时）`zh.ts` → 英文源串；英文源串缺中文译文时 warn 一次并回落英文源串。`languageOf` 对未知或空语言标签警告一次并回落 `en`。`translator` 自己的 `[i18n] …` 诊断行固定英文，它不走 `t` 也不可能走。没有过渡表：调用点一律写英文源串。
+**原生语言是英语。** 用户可见的文案（日志、通知、抛给调用方的错误、设置项 `title` / `label`、ACP 客户端文案）以英文为源串写，经 `t(...)` 出：有 `app` 的地方用 `app.translator.t`，会话上下文用 `app.translator.at(where)`（语言取自该 scope 的 `settings.language`，每次调用现读，不是快照）；纯函数接一个 `t: Translator = passThrough` 参数（缺省返回英文源串并按参数填占位符），由调用方把自己手上的 `t` 传下来。中文译文在 `app/translator/zh.ts`（`Record<英文源串, 中文译文>`）；查表顺序是已登记的各语言表 →（`language` 为 `zh` 时）`zh.ts` → 英文源串；英文源串缺中文译文时 warn 一次并回落英文源串。`languageOf` 对未知语言标签警告一次并回落 `en`（空标签静默回落 `en`；语言标签按首段判断，如 `en-US` 记作 `en`）。`translator` 自己的 `[i18n] …` 诊断行固定英文，它不走 `t` 也不可能走。没有过渡表：调用点一律写英文源串。
 
-**护栏。** `app/translator/i18nGuard.test.ts`（`pnpm --filter @ai-zen/agents-sdk run guard:i18n`）守三件事：生产源码里没有裸中文（唯一显式跳过的是 `app/legacyLabels.ts` 那张旧中文 source label 的读取兼容表）；`zh.ts` 的键是英文源串、中文译文互不重复、占位符与源串一致；字面量 `t(...)` 的源串在 `zh.ts` 里必须有译文且占位符一致。没有基线文件：新增裸中文或漏译直接红。
+**护栏。** `app/translator/i18nGuard.test.ts`（`pnpm --filter @ai-zen/agents-sdk run guard:i18n`）守三件事：生产源码里没有裸中文（显式跳过两处：`zh.ts` 本身与 `app/legacyLabels.ts` 那张旧中文 source label 的读取兼容表）；`zh.ts` 的键是英文源串、中文译文互不重复、占位符与源串一致；字面量 `t(...)` 的源串在 `zh.ts` 里必须有译文且占位符一致。没有基线文件：新增裸中文或漏译直接红。
 
 **模型侧文案固定英文，不走 translator。** 工具描述、工具回给模型的结果与错误、隐藏消息的 source label、提示词模板、工具结果包装（`[output of ...]`）、`Session.ts` 的丢失工具结果原因、`scan-guard` 的拦截理由、`factory/` 里的端点与模型描述一律英文，不随 `settings.language` 切换。旧会话已持久化的中文 source label 由 `app/legacyLabels.ts` 的 `canonicalSourceLabel` 在读取侧认回现在的英文标签（`session/prompt.ts` 的 `isPromptRow` 判等与 `models/ir.ts` 的注入都走它），新写入一律英文常量。
 
@@ -185,7 +185,7 @@ app.translator.register({
 });
 ```
 
-键就是英文源串（所以英文不必登记，`en` 只在要覆盖源串时才写）。旧插件按中文源串登记时，`Translations.register` 用 `zh.ts` 的反向表把中文键映射到英文源串，并把同一份译文同时写到映射后的英文源与旧中文键上（映射不到的中文键原样保留），旧插件的覆盖仍能命中；向外发布的兼容说明在 P4 文档里写。查表顺序：已登记的各语言表 → 内置 `zh` 表（语言为 `zh` 时）→ 英文源串。登记在 `install` 里做，记进插件的作用域（`app.record`），`uninstall` 时撤回；`Translations` 的 deps 因此是 `Pick<App, "settings" | "hasService" | "log" | "record" | "seed">`，App 构造处直接把 `this` 传进去。
+键就是英文源串（所以英文不必登记，`en` 只在要覆盖源串时才写）。旧插件按中文源串登记时，`Translations.register` 用 `zh.ts` 的反向表把中文键映射到英文源串，并把同一份译文同时写到映射后的英文源与旧中文键上（映射不到的中文键原样保留），旧插件的覆盖仍能命中；面向插件作者的兼容说明在[插件文案](../docs/zh/sdk/plugins/i18n.md)里。查表顺序：已登记的各语言表 → 内置 `zh` 表（语言为 `zh` 时）→ 英文源串。登记在 `install` 里做，记进插件的作用域（`app.record`），`uninstall` 时撤回；`Translations` 的 deps 因此是 `Pick<App, "settings" | "hasService" | "log" | "record" | "seed">`，App 构造处直接把 `this` 传进去。
 
 **设置项 `label` 在宿主侧翻。** `Settings.register` 的 `title` / `label` 写英文源串，`Settings.rowsIn` 按该层所在语言翻（`Settings` 收一个 `translatorAt(where)`，`SettingsPlugin` 传 `app.translator.at`），所以 `settings.get` / `settings.set` 发给客户端的 `label` 已经是当前语言，客户端不用猜。
 

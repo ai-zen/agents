@@ -21,7 +21,7 @@ The `settings` plugin provides `app.settings`: it registers setting fields, turn
 - A `key` can be registered once only; registering it again throws `setting "<key>" is registered twice: a setting can be claimed by one module only`.
 - Registrations are recorded in the install snapshot, so the fields disappear when the plugin is uninstalled or the install is rolled back; no manual cleanup is needed.
 - Unregistered fields can be neither read nor written: reading throws `setting "<key>" is not registered: an unregistered setting cannot be read`, writing throws `setting "<key>" is not registered: only registered settings can be written`.
-- `title` and `label` hold Chinese source strings; `settings.get` returns them translated into the current language (`title` is the short name at the start of a settings row, `label` the description below it), see [Plugin text](i18n.md).
+- `title` and `label` hold English source strings; `settings.get` returns them translated into the current language (`title` is the short name at the start of a settings row, `label` the description below it), see [Plugin text](i18n.md).
 
 ## Reading, writing and layering
 

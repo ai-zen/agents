@@ -8,7 +8,7 @@
 |---|---|
 | 导出 | `AutoRefreshPlugin` |
 | 插件 id | `auto-refresh` |
-| 设置项 | `autoRefreshTools`：`type: "string"`，取值 `inner-loop-start`、`outer-loop-start`、`off`，默认 `inner-loop-start`；`label` 为 `在目录中新增工具、技能或 MCP 服务器后，模型何时可见` |
+| 设置项 | `autoRefreshTools`：`type: "string"`，取值 `inner-loop-start`、`outer-loop-start`、`off`，默认 `inner-loop-start`；`label` 写英文源串 `When the model sees tools, skills or MCP servers added to the directory`，显示时随宿主语言翻出 |
 | 管线 | `innerLoopStart`、`outerLoopStart` |
 | 服务、路由、通知、事件 | 无（刷新通过 `app.workspaces.reload(workspace_id)` 完成，工作区在该次刷新后发出 `workspace.refreshed`） |
 | `needs` | `settings` |

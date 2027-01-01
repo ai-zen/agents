@@ -24,8 +24,8 @@ new UpgradesPlugin({ requestExit: (code) => process.exit(code) });
 
 | 步骤 | 行为 |
 |---|---|
-| 版本号 | 必须符合 `^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$`，否则返回 `version-invalid`（`「{version}」不是有效的具体版本号：版本选择由客户端负责，宿主只接受明确的版本号`），此时不写文件、不请求退出 |
-| 可用性 | 与当前已安装版本相同即视为可用，否则访问 `https://registry.npmjs.org/@ai-zen/agents-host/<version>`；非 2xx 或请求失败时返回 `version-not-available`（`无法升级到「{version}」：registry 中没有该版本，磁盘上也不是该版本`）；访问失败时另记录一行告警（`无法访问「{url}」上的 registry：{why}`） |
+| 版本号 | 必须符合 `^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$`，否则返回 `version-invalid`（`"{version}" is not a valid concrete version: the client chooses versions, and the host accepts explicit version numbers only`），此时不写文件、不请求退出 |
+| 可用性 | 与当前已安装版本相同即视为可用，否则访问 `https://registry.npmjs.org/@ai-zen/agents-host/<version>`；非 2xx 或请求失败时返回 `version-not-available`（`Cannot upgrade to "{version}": the registry has no such version, and neither does the disk`）；访问失败时另记录一行告警（`Cannot reach the registry for "{url}": {why}`） |
 | 落盘 | 可用时先写入 `next-version.json` |
 | 退出 | 随后调用 `requestExit(75)`，返回 `{ version, restarting: true }` |
 

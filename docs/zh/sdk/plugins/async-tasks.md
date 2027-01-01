@@ -30,19 +30,19 @@
 ## 结果回投
 
 - 命令结束时，`async_exec` 把结果推入发起会话的收件箱（`priority: "high"`、`source: { kind: "tool", label: "async_exec" }`）。正文为 JSON，包含 `task`、`task_id`、`command`、可选的 `timeout`、`message`，以及命令输出字段（`stdout`、`stderr`、`exitCode`、`killed`、`terminated`，截断时另有 `truncated`）；输出超过 `max_tool_output` 时为 `outputTooLarge`、`warning`、`files` 与头尾预览。
-- `message` 说明结束方式：正常结束、因超时被杀、被中止、输出超过内存上限或没有退出码。文案随宿主语言，例如中文源串为 `命令「{command}」已结束，退出码为 {code}。`，英文为 `Command \"{command}\" finished with exit code {code}.`。
-- 投递失败时结果被丢弃并记录告警：会话已不存在或没有 agent 时为 `[async-tasks] [async_exec] 结果无法送达会话「{session_id}」（该会话没有 agent）；已丢弃`；收件箱拒收时为 `[async-tasks] [async_exec] 结果无法送达会话「{session_id}」（{why}）；已丢弃`。
+- `message` 说明结束方式：正常结束、因超时被杀、被中止、输出超过内存上限或没有退出码。文案以英文源串写出、随宿主语言翻出，例如 `Command "{command}" finished with exit code {code}.`。
+- 投递失败时结果被丢弃并记录告警：会话已不存在或没有 agent 时为 `[async-tasks] [async_exec] result could not be delivered to session "{session_id}" (it has no agent); dropped`；收件箱拒收时为 `[async-tasks] [async_exec] result could not be delivered to session "{session_id}" ({why}); dropped`。
 - 命令执行复用内置工具的 `runCommand`：非 Windows 使用 `/bin/sh -c`，Windows 使用 `powershell.exe -NoProfile -NonInteractive -Command`；超时或取消时结束整棵进程树（非 Windows 先向进程组送 `SIGTERM`，2 秒内未退出再送 `SIGKILL`；Windows 用 `taskkill /T /F`）；内存中的输出上限为 16 MiB。
 
 ## 取消与会话生命周期
 
 - `app.asyncTasks.cancel(task_id, session_id?)` 取消仍在进行中的任务并返回 `true`；任务已结束或不存在时返回 `false`，给了 `session_id` 且任务属于别的会话时也返回 `false`。`async_exec` 通过 `AbortSignal` 结束仍在运行的命令，结果带着命令在此之前产生的输出交回，`terminated` 为 `aborted`。`async_cancel` 走的就是它，带上发起调用的会话，返回 `{"task_id":"...","cancelled":true|false}`。
-- 会话停止或终止（agent 的 `stop` / `kill`）时，本模块取消该会话尚未结束的任务，并记录 `[async-tasks] 会话「{session_id}」已停止：{count} 个任务已取消`（终止时为「已终止」）。
+- 会话停止或终止（agent 的 `stop` / `kill`）时，本模块取消该会话尚未结束的任务，并记录 `[async-tasks] session "{session_id}" stopped: {count} task(s) cancelled`（终止时为 `killed`）。
 
 ## 正在跑的任务清单
 
 - `app.asyncTasks.tasksOf(session_id)` 返回该会话正在进行中的任务：`{ task_id, command }`。
-- 清单通过会话更新帧 `_async_tasks`（`tasks`）发给订阅 `session.update` 的客户端：订阅一开始先发一版当前清单（没有任务时为空数组），任务开始、结束或取消时再公布一版。公布失败时记一行告警（`[async-tasks] 会话「{session_id}」的任务清单未能公布：{why}`）。
+- 清单通过会话更新帧 `_async_tasks`（`tasks`）发给订阅 `session.update` 的客户端：订阅一开始先发一版当前清单（没有任务时为空数组），任务开始、结束或取消时再公布一版。公布失败时记一行告警（`[async-tasks] the task list of session "{session_id}" could not be announced: {why}`）。
 
 ## 使用与配置
 

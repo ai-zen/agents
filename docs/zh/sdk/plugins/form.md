@@ -49,11 +49,11 @@
 
 `action` 为 `accept` 时校验 `content`，不符合时返回 `form-answer-invalid`：
 
-- `required` 中的字段缺失（`缺少字段 {name}`）；
-- `content` 中出现 `properties` 之外的字段（`表单中没有字段 {name}`）；
-- 取值与字段类型或约束不符（例如 `应为字符串`、`长度不足`、`超过长度上限`、`不在候选值中`、`小于最小值`、`大于最大值`、`应为整数`、`应为布尔值`、`应为数组`）。
+- `required` 中的字段缺失（`missing field {name}`）；
+- `content` 中出现 `properties` 之外的字段（`the form has no field named {name}`）；
+- 取值与字段类型或约束不符（例如 `must be a string`、`too short`、`too long`、`not one of the allowed values`、`below the minimum`、`above the maximum`、`must be an integer`、`must be a boolean`、`must be an array`）。
 
-错误文案形如 `表单「{form_id}」的答复不符合要求：{reason}`。`action` 为 `decline` 或 `cancel` 时不校验 `content`，答复只保留 `action`。
+错误文案形如 `The answer to form "{form_id}" does not satisfy the form: {reason}`。`action` 为 `decline` 或 `cancel` 时不校验 `content`，答复只保留 `action`。
 
 ## 过程与推送
 

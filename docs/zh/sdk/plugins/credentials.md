@@ -47,7 +47,7 @@
 
 ## 令牌的使用
 
-- 客户端连接 `TrpcPlugin` 的 WebSocket 时在握手中携带 `token`，每条 `hostProcedure` 都经 `app.credentials.verify(token)` 校验：缺少令牌、令牌不属于该数据根或已撤销时返回 `unauthorized`，文案为 `宿主访问令牌无效`。
+- 客户端连接 `TrpcPlugin` 的 WebSocket 时在握手中携带 `token`，每条 `hostProcedure` 都经 `app.credentials.verify(token)` 校验：缺少令牌、令牌不属于该数据根或已撤销时返回 `unauthorized`，文案为 `invalid host access token`。
 - 本机令牌：`TrpcServe` 在监听回环地址（`LOOPBACK_ADDRESS`，即 `127.0.0.1`）时先调用 `ensureLocalToken(app.credentials, paths.tokenFile)` 写入 `run/token`，再绑定端口。文件中的令牌仍能通过校验时保留原文件；否则新建一条 `note` 为 `local` 的凭据并覆写文件，因此库中已撤销的令牌不再交付。
 - 其他设备：使用 `agents-host token create --note <说明>` 生成，明文只在创建时输出一次。
 - 管理命令直接打开该数据根的数据库，不需要宿主处于运行状态：`agents-host token create --note <说明>`、`token list`、`token revoke <id>`，输出格式见[运行环境](../../host/reference.md)。

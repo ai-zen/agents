@@ -80,7 +80,7 @@ session.setModel { session_id, model_id?, reasoning_level? }  →  { session }
 
 ## 上下文与记忆
 
-会话历史在创建时确定开头，之后仅在末尾追加：助手定义的 `messages` 副本；根会话（`lineage` 为 `null`）追加一条隐藏的记忆消息；每个会话（主会话与子会话都一样）追加一条隐藏的 system 消息写明自己的 session id（`Your session id is <id>.`，来源标签为 `会话标识`）；调用方提供 `system_prompt` 时再加一条隐藏消息。前缀保持不变，以便服务方命中前缀缓存。一次性调用（`session.runOnce`）没有会话，不注入会话 id 消息。
+会话历史在创建时确定开头，之后仅在末尾追加：助手定义的 `messages` 副本；根会话（`lineage` 为 `null`）追加一条隐藏的记忆消息；每个会话（主会话与子会话都一样）追加一条隐藏的 system 消息写明自己的 session id（`Your session id is <id>.`，来源标签为 `session id`）；调用方提供 `system_prompt` 时再加一条隐藏消息。前缀保持不变，以便服务方命中前缀缓存。一次性调用（`session.runOnce`）没有会话，不注入会话 id 消息。
 
 记忆文件位于 `<数据根>/v2/memory/memory.md`，**仅在创建会话时读取一次**，超过 4096 个字符时只取前 4096 个字符并说明截断。记忆消息同时告知模型：对记忆的修改在之后新建的会话中生效，对当前会话不生效。需要让记忆立即生效时，请新建会话或对根会话执行交接（交接会重新读取记忆）。由其他会话创建的会话（`lineage` 非 `null`）不注入记忆消息，创建、交接都一样。
 
@@ -103,9 +103,9 @@ handoff.start { session_id, mode? }  →  { session }
 
 `mode` 取 `self`（默认）或 `summary`，它决定文档由谁撰写：`self` 由该会话自身的 Agent 在停止当前工作后撰写，可用工具核实磁盘状态；该轮只放行写入交接文档的 `write`，其余写操作（`edit`、`batch_edit`）会被拦截并说明原因。`summary` 另行发起一次调用，把序列化后的历史交给模型，不使用当前会话的工具。文档写成后即换手：除预设消息外的历史移入新的存档会话，当前会话继续。不带参数执行 `/handoff` 时，客户端会先询问用哪种模式。发起交接要求会话当前未运行且队列为空，否则返回 `handoff-busy`；输出闸关着也能交接，交接后输出闸重新开启；`handoff.status` 查看状态（返回 `{ session }`，`handing_off` 在会话视图上），`handoff.cancel` 退出交接状态并返回 `{ session }`。
 
-换手完成后：当前会话保留预设消息、一条指向文档路径的隐藏断点消息、重新读取的记忆（仅根会话）、一条重新插回的隐藏会话 id 消息（`Your session id is <id>.`，写明当前会话自己的 id），以及一条高优先级提示（来源标签 `handoff-resume`，写明旧存档会话 id，若有还带更早的存档链），要求先阅读文档再继续工作；被移出的历史保存在新的存档会话中（同工作区、同模型、同 `lineage`，`name_source` 为 `handoff`，不再接收新消息），其历史尾部会追加一条可搜索的 system 消息「该会话已存档，会话 id 为 `<archived_id>`」（来源标签 `存档`）。换手时冻结的工具清单也刷新为当前装配的一份（原先的「工具变更」消息已随旧历史归档）。交接文档写入 `<工作目录>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`，小于 400 字节视为未生成。
+换手完成后：当前会话保留预设消息、一条指向文档路径的隐藏断点消息、重新读取的记忆（仅根会话）、一条重新插回的隐藏会话 id 消息（`Your session id is <id>.`，写明当前会话自己的 id），以及一条高优先级提示（来源标签 `handoff-resume`，写明旧存档会话 id，若有还带更早的存档链），要求先阅读文档再继续工作；被移出的历史保存在新的存档会话中（同工作区、同模型、同 `lineage`，`name_source` 为 `handoff`，不再接收新消息），其历史尾部会追加一条可搜索的 system 消息 `This session has been archived; its session id is <archived_id>.`（来源标签 `archive`）。换手时冻结的工具清单也刷新为当前装配的一份（原先的工具差额消息已随旧历史归档）。交接文档写入 `<工作目录>/.ai-zen/handoffs/<YYYYMMDD-HHMMSS>.md`，小于 400 字节视为未生成。
 
-换手同时写入存档指针（无结构迁移）：新的存档会话行带 `archived_at`（换手时刻）与 `handoff_from`（更早一代存档的 id，没有则 `null`）；当前会话行的 `handoff_from` 指向这个新存档 id，沿 `handoff_from` 往回走就是完整存档链。恢复提示里写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。存档会话尾部的存档说明不是隐藏消息，`find_session_content` 搜得到，`read_session_content` 也读得到；当前会话自己的 id 由上下文里的会话标识消息给出，恢复提示不重复。
+换手同时写入存档指针（无结构迁移）：新的存档会话行带 `archived_at`（换手时刻）与 `handoff_from`（更早一代存档的 id，没有则 `null`）；当前会话行的 `handoff_from` 指向这个新存档 id，沿 `handoff_from` 往回走就是完整存档链。恢复提示里写明本次接手的存档会话 id 与更早的存档链（若有），并告知可用 `find_session_content` / `read_session_content` 检索旧会话内容。存档会话尾部的存档说明不是隐藏消息，`find_session_content` 搜得到，`read_session_content` 也读得到；当前会话自己的 id 由上下文里的会话 id 消息给出，恢复提示不重复。
 
 存档会话与普通会话存在同一份 `sessions` / `session_messages` 记录里，`session.list` 照常列出它们；「一切都还在」的边界在删除：`session.delete` 与 `workspace.remove` 会连同其下的存档会话与消息一并删除，素材也只在仍被任何会话引用时保留。
 

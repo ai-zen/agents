@@ -48,7 +48,7 @@
 When a scheduler tick (`tick`) finds an `enabled` schedule with `next_run_at <= now`, the grace window is 5 minutes:
 
 - `missed: "once"` (default) and no more than 5 minutes past the scheduled time: catch up once, then advance to the next future slot.
-- `missed: "skip"`: never catch up an overdue slot; advance to the next future slot and record `last_status: "skipped"` with `last_error` set to `Missed the scheduled time; skipped` (Chinese source: `错过预定时刻，已跳过`).
+- `missed: "skip"`: never catch up an overdue slot; advance to the next future slot and record `last_status: "skipped"` with `last_error` set to `Missed the scheduled time; skipped`.
 - More than 5 minutes past the scheduled time: `skip` skips it; `once` skips it too, unless the tick is the first one after the system resumed from suspend (sleep) or the first one after the host started — in those two cases `once` catches up once (with an info log line) and `skip` still skips.
 - A skipped one-shot slot leaves `next_run_at` as `null` and sets `enabled` to `false`.
 
@@ -61,7 +61,7 @@ When a scheduler tick (`tick`) finds an `enabled` schedule with `next_run_at <= 
 - A due slot is claimed first: `last_run_at` is written and `next_run_at` advances to the next future slot (or `null`, with the schedule disabled, for a one-shot) before delivery starts, so a crash before delivery does not redeliver that slot after restart.
 - Existing-session target (`kind: "session"`): when the session record is gone (deleted) the schedule is disabled (`enabled: false`, `next_run_at: null`) with `last_status: "error"` and the reason; otherwise the session is woken first if it has no agent and then receives the message.
 - New-session target (`kind: "new-session"`): each fire creates a new session in the workspace (`lineage` `null`), wakes it and delivers the message; a missing workspace also disables the schedule with the reason.
-- Delivery uses `session.push`: `priority: "high"`, `source: { kind: "system", label: "定时任务" }`, and `idempotency_key` set to `schedule:<schedule id>:<scheduled time>`.
+- Delivery uses `session.push`: `priority: "high"`, `source: { kind: "system", label: "scheduled task" }`, and `idempotency_key` set to `schedule:<schedule id>:<scheduled time>`.
 - A failed delivery (wake failure, input gate closed, and so on) records `last_status: "error"` and `last_error` without retrying; a recurring schedule still advances to its next slot. Disabling due to a deleted target means no further slot fires.
 - Every create, update, delete and fire result emits `schedule.changed` so clients can refresh their list.
 

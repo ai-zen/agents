@@ -47,16 +47,16 @@
 
 拒绝打开时的错误文案：
 
-- 数据格式版本不符：`「{file}」中的数据库不是当前版本：其 user_version 为 {found}，当前版本为 {wanted}。请移走该文件（或将 user_version 改回 {wanted}）后重试——当前版本不会读取它，也不会自动替换。`
-- 结构版本读不到：`「{file}」无法读取数据库结构版本：{why}。该文件保持不变（不归档，也不创建空库）—— 请先确认其来源，再决定如何处理。`
+- 数据格式版本不符：`The database in "{file}" is not this version's: its user_version is {found} while this version wants {wanted}. Move that file away (or set user_version back to {wanted}) and try again — this version will neither read it nor replace it automatically.`
+- 结构版本读不到：`Could not read the schema version of "{file}": {why}. The file is left untouched (neither archived nor replaced with an empty database) — confirm where it came from before deciding what to do with it.`
 
 结构版本不同时的告警文案：
 
-`无法使用「{file}」：它的数据库结构版本为 {version}，不是 {wanted}；已将其归档为「{archived}」，并新建了一个空库`
+`Cannot use "{file}": database schema version {version} is not {wanted}; archived as "{archived}" and created an empty one`
 
 `database-archived` 通知的文案：
 
-`数据库格式已升级：「{file}」中的旧数据库已归档到「{archived}」，新数据库为空（旧历史未迁移）`
+`The database format was upgraded: the old database in "{file}" was archived to "{archived}", and the new database is empty (the old history was not migrated)`
 
 ## 卸载
 

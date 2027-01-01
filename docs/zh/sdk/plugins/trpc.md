@@ -30,7 +30,7 @@ new TrpcPlugin({
 1. 监听地址为 `127.0.0.1` 时，先把本机令牌写入 `run/token`（`ensureLocalToken`，不存在时新建，note 为 `local`）；写入失败即中止，不会先占用端口；
 2. 启动 WebSocket 监听，地址由 `port` 决定（`0` 由系统分配）；
 3. 写出 `run/host.json`（`pid`、`url`、`version`、`dataRoot`、`started_at`）；写出失败时关闭监听并抛出原因；
-4. 写入启动日志：`正在监听 {url}`、`版本：{version}`、`发现文件：{file}`、`日志目录：{dir}`，再按监听地址输出 `令牌文件：{file}` 或 `用「agents-host token create --note <说明>」生成一份令牌，再把它交给要连接的设备`；
+4. 写入启动日志：`listening on {url}`、`version: {version}`、`discovery file: {file}`、`logs: {dir}`，再按监听地址输出 `credential file: {file}` 或 `Run "agents-host token create --note <note>" to mint a credential, then hand it to the device that connects`；
 5. 传入 `relay` 时拨号注册。
 
 `uninstall`（`app.stop()` 时）关闭中继与监听，并删除 `run/host.json`；从未成功监听的实例不会删除该文件。同一个 `TrpcServe` 不能启动两次。
@@ -38,14 +38,14 @@ new TrpcPlugin({
 ## 路由表与令牌校验
 
 - 路由表按**每条连接**重建：`hostRoutesOf(app)` 为 `trpcRoutes` 加 `app.routes`。运行期安装的用户插件只需向 `app.routes` 添加路由表，下一次连接即可调用，`host.initialize` 的 `procedures` 也会列出新名称。
-- 客户端在连接参数中携带 `token`，每条 `hostProcedure` 都会校验：缺少令牌、令牌不属于本机或已撤销时返回 `unauthorized`（`宿主访问令牌无效`）。
+- 客户端在连接参数中携带 `token`，每条 `hostProcedure` 都会校验：缺少令牌、令牌不属于本机或已撤销时返回 `unauthorized`（`invalid host access token`）。
 - 自定义路由使用包根导出的 `hostProcedure`（已带令牌校验与统一错误格式）；需要声明订阅每帧结构的路由使用 `hostStream(frameSchema)`，帧 schema 记在路由的 `meta.frames` 上。
 - 宿主错误按分类映射到 tRPC 错误：`invalid-params` → `BAD_REQUEST`、`not-found` → `NOT_FOUND`、`unsupported` → `METHOD_NOT_SUPPORTED`、`unauthorized` → `UNAUTHORIZED`、`busy` → `CONFLICT`、`internal` → `INTERNAL_SERVER_ERROR`。错误对象上 `message` 为宿主文案，`data.hostCode` 为宿主错误码，`data.hostCategory` 为分类，`data.hostDetails` 为附带的细节；路由名不存在时落为 `procedure-missing`，入参不符时为 `input-invalid`。
 - `host.initialize` 返回 `protocolVersion: 1`、`procedures`（当前路由名称）、`modules`（`app.serviceNames`）、`versions`，以及声明了启动器模式时的 `launcher`。
 
 ## 限制
 
-- `host.shutdown` 需要构造时传入 `requestShutdown`；未传入时该过程返回 `lifecycle-missing`（`该宿主不支持「host.shutdown」：启动时未接入生命周期端口，无法停止或升级该进程`），此类 App 的生命周期由调用方管理。
+- `host.shutdown` 需要构造时传入 `requestShutdown`；未传入时该过程返回 `lifecycle-missing`（`This host does not support "host.shutdown": it was started without a lifecycle port, so the process cannot be stopped or upgraded`），此类 App 的生命周期由调用方管理。
 - 监听地址不是 `127.0.0.1` 时不写 `run/token`，客户端需先用 `agents-host token create --note <设备名>` 生成令牌。
 - 宿主仅提供明文 WebSocket，不提供 TLS（见[运行环境](../../host/reference.md)）。
 

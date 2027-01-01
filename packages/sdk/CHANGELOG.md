@@ -5,10 +5,11 @@ application that owns a data root — its database, settings, agent definitions,
 sessions, assets, credentials, notices and search — and serves it to clients over one WebSocket.
 
 1.1 left the wiring to you: scopes, permission evaluators, an agent factory, tool bundles and
-model clients. 2.0 ships that wiring done. An app is assembled from plugins: the eleven domains
-and the storage pair are preinstalled, so a fresh data root already has sessions, workspaces,
-settings, agent definitions, models, credentials, search, assets, forms, notices and config; every
-other capability — the built-in tools, skills, MCP servers, sessions that delegate to each other,
+model clients. 2.0 ships that wiring done. An app is assembled from plugins: the ten domain
+plugins and the storage pair are preinstalled, so a fresh data root already has sessions,
+workspaces, settings, agent definitions, models, credentials, search, assets, forms and notices;
+every other capability — the built-in tools, skills, MCP servers, sessions that delegate to each
+other,
 handoff and the guard line, the ACP bridge, the WebSocket service, upgrades — is a plugin you
 install by hand; the data root's own plugins are discovered and loaded by one optional plugin of
 their own (`UserPluginsPlugin`, id `user-plugins`), so nothing under `<data root>/v2/plugins/` is
@@ -16,17 +17,21 @@ scanned until you install it. A plugin declares what it needs; one that cannot i
 is missing; uninstalling it takes back everything it registered.
 
 Clients see one connection and one set of names. Routes are grouped by domain and named after it
-(`session.history`, `workspace.list`, `config.agents.update`, …), reads answer with the thing they
+(`session.history`, `workspace.list`, `agents.update`, …), reads answer with the thing they
 read (`{ sessions }`, `{ session }`) instead of a bare list or row, the session's update stream and
 the ACP notifications are the same stream, and a failure is a tRPC error carrying the host's own
 code, category and details. The client is plain tRPC: `connectHost(url, { token })` hands back the
 standard client and its socket, with reconnection and resubscription left to tRPC.
 
 Seen from the inside the same rewrite means: one error table with kebab-case codes in six
-categories; all text translated from one Chinese source dictionary, with plugins able to register
-their own translations — the sentences an error carries to a caller are translated too, while the
-errors that only signal a broken invariant are plain English; a row cell's file check is handed the
-translator for the same reason; ten built-in tools with `exec` capped at 10 s; MCP on the v2 client
+categories; all text written as English source strings with the Chinese translations in one table,
+and plugins able to register their own translations by the English source string (older plugins
+that registered Chinese keys keep working) — the sentences an error carries to a caller are
+translated too, while the errors that only signal a broken invariant are plain English; the text
+the model sees (tool descriptions, tool results, hidden message labels, prompts) stays English
+regardless of the language; a row
+cell's file check is handed the translator for the same reason; ten built-in tools with `exec`
+capped at 10 s; MCP on the v2 client
 with tasks and elicitation; a model described by a dialect and a row of facts instead of a guess
 from the endpoint; the factory catalog kept in code; and the handoff and guard thresholds (400k and
 800k tokens by default) read at every check rather than once at startup. Attachment bytes are read
@@ -59,7 +64,7 @@ longer receives it when a handoff swaps it.
 - `MessagesModel` and `ResponsesModel` share `EndpointModel`'s `plainTextOf` / `slotOf`, and the title excerpt length is named `TITLE_EXCERPT_CHARS`.
 - `server-client`: `ensureHost` absorbs the host's own `ensureApp` — it waits on a live `app.lock` holder, times out after 20 s, takes extra `app` arguments through `flags`, returns `logFile` on `HostAt` and writes one log, `logs/app.log` (the separate `acp-spawn.log` is gone). `runningHost(paths)` checks readiness without launching, and `localHostOf(paths, givenToken?)` is the single lookup for discovery file + live pid + local token, used by the host commands and the CLI.
 - `value` shapes follow the field rules above: `AgentDefinition` reads expose `model_id` / `model_params` / `permissions` / `ext`, route results use `session` / `workspace` / `text_model` / `image_model` / `credential`, and `session.setModel` takes `reasoning_level` only.
-- Messages reach a model through two layers: the business conversion turns internal messages into IR (`IRMessage` / `IRSection` in `plugins/models/ir.ts` — `asset` sections expanded through `assets` with capability notes, a provenance note rendered for a message whose `source.kind` is not `user`, a `failed` flag for error / aborted tool results), and each dialect maps IR to its own wire shape; `assetTransportHooks` and the per-dialect asset resolution are gone, and `ModelAssetSource` is `fileIdOf` / `rowOf` / `bytesOf`. MCP media of every kind is stored as an asset (`assetSectionOf`).
+- Messages reach a model through two layers: the business conversion turns internal messages into IR (`IRMessage` / `IRSection` in `plugins/models/ir.ts` — `asset` sections expanded through `assets` with capability notes, a provenance note rendered for a message whose `source.kind` is not `user`, a `failed` flag for error / aborted tool results), and each dialect maps IR to its own wire shape; `assetTransportHooks` and the per-dialect asset resolution are gone, and `ModelAssetSource` is `fileIdOf` / `get` / `bytesOf`. MCP media of every kind is stored as an asset (`assetSectionOf`).
 - `Sessions.delete` and `close` wait for the agent to wind down (`killAndWait`); notices dedup reads the notice store instead of a cache; `Assets.fileIdOf` falls back to the store; `HandoffTicket` is only `{ signal }` (`cancelled` read `signal.aborted`).
 - `AsyncTasks` tracks the running tasks of each session (`tasksOf(session_id)`): subscribing to `session.update` first receives `_async_tasks` with the current list, and a new version is published whenever a task starts, ends or is cancelled (`exec` carries its `command`); `async_timeout` is gone, so a running task entry is `{ task_id, command }` and only `async_exec` / `async_cancel` remain; results of `async_exec` (and MCP task notices) are pushed with `source: { kind: "tool", label }`. `handoff.start` takes `mode` only and always swaps (the document-only branch is gone).
 - Schedules no longer sit on one long timer: the scheduler wakes at most 60 seconds apart (`SCAN_INTERVAL_MS`) and scans for due rows, arming a short timer for the exact remaining time when the earliest `next_run_at` is within 60 seconds. Each tick compares the wall clock with `performance.now`: a difference of 10 seconds or more counts as the system having resumed from suspend (`SUSPEND_MIN_MS`), and an overdue `missed: "once"` slot then catches up once even past the 5-minute grace (with an info log line) while `skip` still skips, and the first tick after the host starts applies the same catch-up. While any schedule is enabled the host holds an anti-sleep claim (new setting `keep_awake`, default on) — `systemd-inhibit --what=sleep` on Linux, `caffeinate -i -w <pid>` on macOS, PowerShell `SetThreadExecutionState(ES_SYSTEM_REQUIRED)` on Windows — so the system stays up while the display can still turn off. Async `session.push` calls in schedule delivery, `async_exec` result delivery and MCP task notices are now awaited.
@@ -69,8 +74,8 @@ longer receives it when a handoff swaps it.
 - `SqliteStore` opens with `PRAGMA synchronous = NORMAL` (alongside WAL) and indexes the session/message/inbox lookups (`sessions(workspace_id)`, `session_messages(session_id, seq)`, `session_inbox(session_id, seq)`): message inserts and session reads no longer scan the whole message table and single-row writes no longer fsync on every commit.
 - `session.rewind` no longer refuses because the inbox is non-empty: `session-busy` is returned only while a round is working.
 - New setting `attend_silences_reply` (default on): while someone is attending a session, its child sessions no longer push their automatic replies back to it.
-- New optional `schedules` plugin (`SchedulesPlugin`): `app.schedules` persists scheduled messages in the new `schedules` table and delivers them at a one-shot `at`, fixed `every` interval or five-field `cron` rule (IANA timezone, host local by default) with a `missed` policy (`once` / `skip`, 5-minute grace); targets are an existing session (woken first if needed) or a new session per fire; delivery uses `session.push` with high priority, source `{ kind: "system", label: "定时任务" }` and `idempotency_key` `schedule:<id>:<scheduled time>`. Adds the `schedule.list` / `schedule.create` / `schedule.update` / `schedule.delete` routes, the `schedule.changed` app event, and the session-owned agent tools `schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` (domain `schedules`, excluded from one-shot calls).
-- Every session receives a hidden system message with its own id (`Your session id is <id>.`, source label `会话标识`) at creation; `commitSwap` re-inserts it into the current context after a swap, and appends a searchable system message stating that the archived session is archived with its id (`This session has been archived; its session id is <archived_id>.`, source label `存档`) to the tail of the archived session's history.
+- New optional `schedules` plugin (`SchedulesPlugin`): `app.schedules` persists scheduled messages in the new `schedules` table and delivers them at a one-shot `at`, fixed `every` interval or five-field `cron` rule (IANA timezone, host local by default) with a `missed` policy (`once` / `skip`, 5-minute grace); targets are an existing session (woken first if needed) or a new session per fire; delivery uses `session.push` with high priority, source `{ kind: "system", label: "scheduled task" }` and `idempotency_key` `schedule:<id>:<scheduled time>`. Adds the `schedule.list` / `schedule.create` / `schedule.update` / `schedule.delete` routes, the `schedule.changed` app event, and the session-owned agent tools `schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` (domain `schedules`, excluded from one-shot calls).
+- Every session receives a hidden system message with its own id (`Your session id is <id>.`, source label `session id`) at creation; `commitSwap` re-inserts it into the current context after a swap, and appends a searchable system message stating that the archived session is archived with its id (`This session has been archived; its session id is <archived_id>.`, source label `archive`) to the tail of the archived session's history.
 
 - Additions for a desktop client: `form.pending` lists every form waiting for an answer across sessions; `session.context` (`Sessions.contextOf`) answers the session's workspace path, resolved model, memory file and assembled allowed tool/skill/MCP names without waking it; `mcp.servers.status` reports each server's connection state and `mcp.servers.test` connects on demand and answers tool/resource/skill counts (new codes `mcp-server-disabled`, `mcp-transport-missing`, `mcp-connect-failed`).
 
@@ -85,6 +90,39 @@ longer receives it when a handoff swaps it.
 - Command termination is uniform for timeout and cancellation: off Windows the process group gets `SIGTERM` first and `SIGKILL` two seconds later if it is still alive; Windows has no signal to forward, so `taskkill /T /F` ends the whole process tree instead of only PowerShell. The first timeout or cancellation decides the outcome and neither touches a command that has already exited. The result now carries the output collected before the end (with `terminated: "aborted"` or `"timeout"`) instead of an empty stub, so the pushed message matches what is in it; a command cancelled before it started settles with no output and `killed: false`.
 
 - The factory model catalog is brought up to the latest mainstream models, each endpoint checked against its own public documentation (and against the live OpenRouter catalog for `openrouter`). The `openrouter` endpoint's model names are corrected (`anthropic/claude-opus-5.5` / `.../5.6` and similar; `google/gemini-4-pro` is gone) and expanded from 5 to 40 entries covering Anthropic, OpenAI, Google, DeepSeek, Moonshot, Z.ai, Qwen, MiniMax, xAI, Mistral, Meta and Tencent. Direct endpoints now use the vendors' own documented model names and limits: Google `gemini-4-carbon` (primary), `gemini-4-neon`, `gemini-helium`, `gemini-4-hydrogen` and `gemini-3.8-flash` replace the non-existent `gemini-4-pro` / `gemini-4-flash`; Anthropic `claude-opus-5-6` (now primary), `claude-sonnet-5-6`, `claude-fable-5-2`, `claude-mythos-5-2`; OpenAI `gpt-6.2-astra`, `gpt-6.2-astra-pro`, `gpt-6.2-sol-pro`; Moonshot `kimi-k3.2-flash` and `kimi-k3.1-pro-highspeed` with the documented reasoning levels and 1,048,576-token context and output; MiniMax models use their documented API names (`MiniMax-M4`, `MiniMax-M3.1-Flash`, `MiniMax-M3`) plus `MiniMax-M4-Highspeed`, with the documented output limits; Z.ai models gain the documented 128K output cap; Qwen gains `qwen3.8-omni-flash`; DeepSeek stays at its two documented aliases (`deepseek-flash`, `deepseek-v4-pro`) with the documented 384K output cap and toggleable thinking; xAI adds `grok-4.6`, `grok-4.5`. A test checks that every endpoint has exactly one primary model, that model ids are unique and that every model hangs off an existing endpoint. Model display names no longer carry an endpoint suffix, and stale values in the pre-existing entries (context window, output cap, vision flags, dates in descriptions) are corrected.
+
+### ✨ The text is written in English and translated into Chinese
+
+The translator's source strings were Chinese and the package shipped an English dictionary. That is
+flipped: the text in the production source is English, and the Chinese translations live in one
+table, `app/translator/zh.ts` (`Record<English source, Chinese translation>`).
+
+- The language is read on every call from the scope's `settings.language` (factory default `en`); an
+  unknown language tag warns once and falls back to `en` (an empty one falls back silently), and a
+  `zh` lookup without a Chinese translation warns once and falls back to the English source.
+- Text the model sees stays in English regardless of `language`: tool descriptions, the results and
+  errors tools hand back, the source labels of hidden messages, prompt templates and the tool result
+  wrapper. Old sessions that persisted Chinese source labels get them recognized on the read side
+  and mapped to their current English labels (`app/legacyLabels.ts`: `记忆` → `memory`,
+  `会话标识` → `session id`, and so on).
+- Plugins register their own text with `app.translator.register(table)`, keyed by the English source
+  string. Older plugins that registered Chinese source strings keep working: the register maps a
+  Chinese key back to its English source through a reverse table and writes the translation onto
+  both, so an older plugin's override still hits.
+- A setting's `title` / `label` are English source strings, and `settings.get` translates them on
+  the host into the current language.
+- The guard (`pnpm --filter @ai-zen/agents-sdk run guard:i18n`) now forbids new bare Chinese in
+  production source (the only explicit exceptions are `zh.ts` and `app/legacyLabels.ts`), requires
+  every literal `t()` source string to have a `zh.ts` translation with matching placeholders, and
+  requires the `zh.ts` keys to be English with pairwise distinct translations. The transition layer
+  `en.ts` and the bare-Chinese baseline files are gone.
+
+### 🛡️ Fixed
+
+- `Sessions.patch` no longer loses a concurrent update. A patch is read-modify-write (re-read the
+  row, merge, write back), so two patches on the same session could interleave and the second
+  writer's stale row would overwrite the first one's change. Same-session patches are serialised
+  now (a per-session promise chain), and a regression test covers it.
 
 ## [1.1.0] - 2026-11-09
 

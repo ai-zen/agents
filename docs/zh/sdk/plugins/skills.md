@@ -25,7 +25,7 @@
 - 一个技能是一个目录，目录名即技能 id，目录内需要 `SKILL.md`。
 - frontmatter 以 `---` 行开始与结束；读取 `name`、`description`、`license`、`compatibility`，以及缩进两格的 `metadata` 键值。
 - 没有 `SKILL.md`、文件无法读取、或 `name` 缺失/为空的目录不提供技能；此时较远层的同名技能仍然生效。
-- 校验只记录告警，技能仍会加载（`name` 缺失或为空除外，见上一条）：`name` 超过 64 个字符、不符合 `^[a-z0-9]+(-[a-z0-9]+)*$`、或与目录名不一致；`description` 缺失或超过 1024 个字符；`compatibility` 超过 500 个字符。其中 `description` 缺失只记录告警，技能仍会加载。告警逐条记录为 `[skills] {id}：{field} — {why}`。
+- 校验只记录告警，技能仍会加载（`name` 缺失或为空除外，见上一条）：`name` 超过 64 个字符、不符合 `^[a-z0-9]+(-[a-z0-9]+)*$`、或与目录名不一致；`description` 缺失或超过 1024 个字符；`compatibility` 超过 500 个字符。其中 `description` 缺失只记录告警，技能仍会加载。告警逐条记录为 `[skills] {id}: {field} — {why}`。
 
 ## 官方技能
 

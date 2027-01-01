@@ -38,6 +38,12 @@ could never be sent is taken out instead of being sent.
 - `UnknownToolContext` carries `signal`; core error strings and the default `aborted_reason` are English (`the user interrupted the session`).
 - `MessageSource` is a closed set of kinds: `user`, `agent`, `tool` (results pushed by the async-task and MCP-task tools) and `system`; channel or identity goes in `label`.
 
+### Governance cleanups
+
+- The `Tool` interface drops `requires` and `requiresModelInput`: whether a tool is available is decided by the SDK's assembly metadata (the source `Candidate`s), so the kernel's `Tool` is again only `name` / `description` / `parameters` / `call`, and `ToolDeclaration` keeps being the pick of the first three.
+- `Message.Assistant` and `Message.Function` are deleted; `Message.System` / `Message.User` / `Message.Tool` remain the factories.
+- `owedToolCalls` in `Aborted.ts` is no longer exported — it is an internal helper now, and `reconcileAborted` / `owesToolResults` are the public entries.
+
 ## [4.5.5] - 2026-11-09
 
 > One new event, added because a round of parallel tools is otherwise unobservable from the

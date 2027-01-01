@@ -107,9 +107,9 @@ export const greeting: Plugin = {
       type: "string",
       values: ["plain", "loud"],
       default: "plain",
-      // A setting's label is a Chinese source string as well; register the English text
-      // with app.translator.register inside install (see the Plugin text page)
-      label: "问候工具的回答方式",
+      // A setting's title and label hold English source strings; translations can be
+      // registered with app.translator.register inside install (see the Plugin text page)
+      label: "How the greeting tool answers",
     });
 
     app.routes.push({

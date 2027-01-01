@@ -23,7 +23,7 @@
 - 读取接口：`list()` 按文件名排序返回定义；`get(id)` 返回单条；`refresh(id)` 重新读取单个文件，文件消失时从列表移除；`promptOf(id)` 返回预设消息的副本；`document(id)` / `documents()` 返回原始文档的副本；`documentOrThrow(id)` 在定义不存在时返回 `agent-missing`。
 - 权限：`permissions` 缺省或为 `null` 时按 `DENY_ALL` 处理（各维度 `{ allow: [] }`）；顶层同时写 `allow` 与 `deny`、某个维度 `allow` 与 `deny` 都没有或都有时，告警并把该范围改为全部不允许；名称列表只保留非空字符串。权限的含义见[能力与权限](../../host/guide/capabilities.md)。
 - `model_params` 不是对象或 `reasoning_level` 不在内核支持的档位中时告警，该定义的 `model_params.reasoning_level` 视为 `null`。
-- 定义文件中的未知字段（含 `model_params` 下的未知键）每个文件各告警一次并忽略：`无法读取助手定义「{file}」的 {key}：是未知字段，已忽略`。
+- 定义文件中的未知字段（含 `model_params` 下的未知键）每个文件各告警一次并忽略：`Cannot read {key} of agent definition "{file}": unknown field, ignored`。
 
 ## 写入与校验
 
@@ -52,9 +52,9 @@
 
 `create` / `update` / `reset` 在文档发生变化时调用 `reloadDefinition(app, agent_id)`（该函数也从包根导出）；`remove` 与直接调用 `write` 不触发重新加载。
 
-- 对每个 `agent_id` 匹配且当前打开的会话，推送一条 `code` 为 `agent-reloaded` 的 `warning` 通知，然后调用 `app.sessions.restart(session_id, { tool_change: "refresh" })` 按新定义重启该会话（新定义改变权限时，冻结的工具清单直接换成新装配的一份）。通知文案为 `助手定义「{name}」已更新，本会话将按新定义重新加载：正在运行的回合会中断，已排队的消息会保留，重新加载后继续运行。新的提示词只对之后新建的会话生效，本会话的提示词保持不变。`；定义没有 `name` 时使用不带名称的同义文案。
-- 重启失败时记录告警 `无法为会话「{session_id}」重新加载助手定义「{agent_id}」：{why}`，其余会话继续处理。
-- 处理结束后发出事件 `agents.changed`，负载为 `{ agent_id, reloaded, session_ids }`；订阅者抛出错误时记录告警 `「agents.changed」的一个订阅者抛错：{why}`。
+- 对每个 `agent_id` 匹配且当前打开的会话，推送一条 `code` 为 `agent-reloaded` 的 `warning` 通知，然后调用 `app.sessions.restart(session_id, { tool_change: "refresh" })` 按新定义重启该会话（新定义改变权限时，冻结的工具清单直接换成新装配的一份）。通知文案为 `The agent definition "{name}" has been updated and this session will be reloaded with the new definition: the running round will be interrupted; queued messages are kept and will continue after the reload. The new prompt applies only to sessions created afterwards; this session keeps its current prompt.`；定义没有 `name` 时使用不带名称的同义文案。
+- 重启失败时记录告警 `Cannot reload the definition "{agent_id}" for session "{session_id}": {why}`，其余会话继续处理。
+- 处理结束后发出事件 `agents.changed`，负载为 `{ agent_id, reloaded, session_ids }`；订阅者抛出错误时记录告警 `A subscriber of "agents.changed" threw: {why}`。
 
 ## 使用与配置
 

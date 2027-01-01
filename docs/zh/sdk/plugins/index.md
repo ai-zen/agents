@@ -107,8 +107,8 @@ export const greeting: Plugin = {
       type: "string",
       values: ["plain", "loud"],
       default: "plain",
-      // 设置项 label 同样使用中文源串；英文在 install 中通过 app.translator.register 登记（见插件文案页）
-      label: "问候工具的回答方式",
+      // title 与 label 写英文源串；中文译文可经 app.translator.register 登记（见插件文案页）
+      label: "How the greeting tool answers",
     });
 
     app.routes.push({

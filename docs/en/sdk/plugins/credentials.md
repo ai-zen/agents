@@ -47,7 +47,7 @@ These three routes use the same `Credentials` methods as `agents-host token crea
 
 ## Using tokens
 
-- A client connecting to the WebSocket of `TrpcPlugin` carries `token` in the handshake, and every `hostProcedure` verifies it through `app.credentials.verify(token)`. A missing token, a token from another data root or a revoked one answers `unauthorized`; the message is the Chinese source string `宿主访问令牌无效`, which has no entry in `en.ts`, so an English host prints it as it is.
+- A client connecting to the WebSocket of `TrpcPlugin` carries `token` in the handshake, and every `hostProcedure` verifies it through `app.credentials.verify(token)`. A missing token, a token from another data root or a revoked one answers `unauthorized` with the text `invalid host access token`.
 - The local token: when `TrpcServe` listens on the loopback address (`LOOPBACK_ADDRESS`, that is `127.0.0.1`), it first calls `ensureLocalToken(app.credentials, paths.tokenFile)` to write `run/token` and only then binds the port. A token already in that file that still verifies is kept as it is; otherwise a credential noted `local` is minted and the file is rewritten, so a token revoked in the database is no longer handed out.
 - Other devices: mint a token with `agents-host token create --note <note>`; the plaintext is printed once at creation.
 - The management commands open the database of that data root directly and do not need a running host: `agents-host token create --note <note>`, `token list` and `token revoke <id>`. Their output is described in [Runtime environment](../../host/reference.md).

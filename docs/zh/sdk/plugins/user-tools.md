@@ -30,15 +30,15 @@
 - `{ function, exec }`：`function` 需含非空 `name` 与对象类型的 `parameters`（`description` 缺失时按空串处理），`exec` 作为工具回调。
 - `{ function, callback }`：同上，使用 `callback` 作为工具回调。
 
-无法识别的导出记录 `[usertools] {path} — 无法识别的工具导出形式` 并跳过该文件；导出为空对象时直接跳过，不记录日志。文件示例见[工具](../../host/guide/capabilities.md)。
+无法识别的导出记录 `[usertools] {path} — Unrecognized tool format` 并跳过该文件；导出为空对象时直接跳过，不记录日志。文件示例见[工具](../../host/guide/capabilities.md)。
 
 ## 加载行为
 
 - 源码中不含 `export` 的文件不会被执行，记录 ``[usertools] <path> — no `export` in source — not a tool module, skipped without evaluating`` 后跳过。
-- 导入为 ESM 动态导入，并附带 `?t=<时间戳>` 查询参数；默认超时 5000 毫秒，超时错误文案为 `导入用户工具模块超时：{timeoutMs}ms`。
+- 导入为 ESM 动态导入，并附带 `?t=<时间戳>` 查询参数；默认超时 5000 毫秒，超时错误文案为 `Importing the user tool module timed out after {timeoutMs}ms`。
 - 加载期间拦截 `process.exit` 与 `process.abort`（抛出 `UserToolExitError`），并把 `console.log`、`console.info`、`console.debug` 重定向到 stderr。
-- 加载失败或超时记录 `[usertools] {path} — 加载失败 — {why}` 并跳过该文件，不影响其他文件。
-- 工具名已被先前加载的文件占用时跳过，并记录 `[usertools] {path} — 工具名「{name}」已由 {taken} 导出；已跳过`。
+- 加载失败或超时记录 `[usertools] {path} — failed to load — {why}` 并跳过该文件，不影响其他文件。
+- 工具名已被先前加载的文件占用时跳过，并记录 `[usertools] {path} — tool name "{name}" is already exported by {taken}; skipped`。
 
 ## 使用与配置
 

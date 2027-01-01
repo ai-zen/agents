@@ -49,11 +49,11 @@ A session has at most one form waiting at a time. The promise returned by `answe
 
 When `action` is `accept`, `content` is checked and any mismatch answers `form-answer-invalid`:
 
-- a field listed in `required` is missing (`缺少字段 {name}`);
-- `content` holds a field that is not in `properties` (`表单中没有字段 {name}`);
-- a value does not fit the field type or its constraints (for example `应为字符串`, `长度不足`, `超过长度上限`, `不在候选值中`, `小于最小值`, `大于最大值`, `应为整数`, `应为布尔值`, `应为数组`).
+- a field listed in `required` is missing (`missing field {name}`);
+- `content` holds a field that is not in `properties` (`the form has no field named {name}`);
+- a value does not fit the field type or its constraints (for example `must be a string`, `too short`, `too long`, `not one of the allowed values`, `below the minimum`, `above the maximum`, `must be an integer`, `must be a boolean`, `must be an array`).
 
-The message reads `The answer to form "{form_id}" does not satisfy the form: {reason}`. The reason fragments listed above have no entries in `en.ts`, so an English host prints them as they are. When `action` is `decline` or `cancel`, `content` is not checked and the answer keeps `action` only.
+The message reads `The answer to form "{form_id}" does not satisfy the form: {reason}`; the reason fragments above are appended after it and translated with the message. When `action` is `decline` or `cancel`, `content` is not checked and the answer keeps `action` only.
 
 ## Procedures and updates
 

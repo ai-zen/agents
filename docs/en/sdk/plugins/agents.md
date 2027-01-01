@@ -23,7 +23,7 @@ The `agents` plugin provides `app.agents`: it reads and writes the agent definit
 - Reading: `list()` returns the definitions sorted by file name; `get(id)` returns one definition; `refresh(id)` reads a single file again and drops the id from the list when the file is gone; `promptOf(id)` returns a copy of the preset messages; `document(id)` / `documents()` return copies of the raw documents; `documentOrThrow(id)` answers `agent-missing` when the definition does not exist.
 - Permissions: an absent or `null` `permissions` counts as `DENY_ALL` (`{ allow: [] }` on every dimension); when the top level carries both `allow` and `deny`, or a dimension carries neither or both, a warning is logged and that scope falls back to denying everything; name lists keep non-empty strings only. The meaning of the dimensions is described under [Capabilities and permissions](../../host/guide/capabilities.md).
 - A `model_params` that is not an object, or a `reasoning_level` outside the levels the kernel supports, is warned about and counts as a `null` `model_params.reasoning_level` for that definition.
-- Unknown fields in a definition file (including unknown keys under `model_params`) are warned about once per file and ignored: `Cannot read {key} of "{file}": unknown field, ignored`.
+- Unknown fields in a definition file (including unknown keys under `model_params`) are warned about once per file and ignored: `Cannot read {key} of agent definition "{file}": unknown field, ignored`.
 
 ## Writing and validation
 

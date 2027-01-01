@@ -10,7 +10,7 @@ This page lists, subcommand by subcommand, the options, output, exit codes and v
 
 ## Commands and argument position
 
-Command-line output (usage and errors) is English. Log lines and error objects are translated from Chinese source strings, so this page quotes the English text a host produces when it logs in English.
+Command-line output (usage and errors) is English. Log lines and error objects are written as English source strings and translated per the host language, so this page quotes the English originals.
 
 ```
 usage: agents-host <command> [options]

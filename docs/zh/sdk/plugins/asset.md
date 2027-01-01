@@ -51,7 +51,7 @@
 
 - 端点未声明 `capabilities.files_api`，或上传时无法确定端点：不上传，出网时以 base64 内联。
 - 端点声明了 `capabilities.files_api`：向 `<base_url>/files` 提交表单（字段 `purpose=user_data` 与 `file`），从响应中取 `id` 写入 `asset_files`。
-- 上传失败不影响素材可用性，仅记录告警：`无法将素材「{id}」上传到「{url}/files」：{why}`。
+- 上传失败不影响素材可用性，仅记录告警：`Could not upload asset "{id}" to "{url}/files": {why}`。
 - 同一素材与同一端点只上传一次：`asset_files` 已有记录时跳过。
 
 ## 与模型内容和内置工具的关系

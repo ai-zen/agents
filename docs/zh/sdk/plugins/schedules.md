@@ -48,7 +48,7 @@
 调度轮次（`tick`）发现 `enabled` 且 `next_run_at <= now` 的任务时，宽限期为 5 分钟：
 
 - `missed: "once"`（默认）且超出预定时刻不超过 5 分钟：补跑一次，然后推进到下一次未来档期。
-- `missed: "skip"`：任何过期档期都不补跑，推进到下一次未来档期并记 `last_status: "skipped"`、`last_error` 为「错过预定时刻，已跳过」。
+- `missed: "skip"`：任何过期档期都不补跑，推进到下一次未来档期并记 `last_status: "skipped"`、`last_error` 为 `Missed the scheduled time; skipped`。
 - 超过 5 分钟宽限期：`skip` 跳过；`once` 也跳过，除非这一轮是系统从挂起恢复后的一轮或宿主启动后的第一轮——这两种情况下 `once` 补跑一次（记一条 info 日志），`skip` 仍跳过。
 - 一次性任务的档期被跳过时 `next_run_at` 为 `null` 且 `enabled` 置为 `false`。
 
@@ -61,7 +61,7 @@
 - 到点先占位：先写入 `last_run_at` 并把 `next_run_at` 推进到下一次未来档期（一次性任务推进为 `null` 并停用），再执行投递；进程若在投递前崩溃，重启后不会重复投这一档。
 - 目标为已有会话（`kind: "session"`）：会话记录不存在（已删除）时停用任务（`enabled: false`、`next_run_at: null`），记 `last_status: "error"` 与原因；会话存在则先 `wake` 拿到 agent（没有 agent 时唤醒它），再投递。
 - 目标为新建会话（`kind: "new-session"`）：每次触发先在工作区创建新会话（`lineage` 为 `null`），唤醒它并投递；工作区已不存在时同样停用任务并记原因。
-- 投递使用 `session.push`：`priority: "high"`，`source: { kind: "system", label: "定时任务" }`，`idempotency_key` 为 `schedule:<任务 id>:<预定时刻>`。
+- 投递使用 `session.push`：`priority: "high"`，`source: { kind: "system", label: "scheduled task" }`，`idempotency_key` 为 `schedule:<任务 id>:<预定时刻>`。
 - 投递失败（唤醒失败、输入闸关闭等）记 `last_status: "error"` 与 `last_error`，不重试；循环任务仍按计划推进到下一次档期。目标已删除导致的停用只在下一档不再触发。
 - 每次创建、修改、删除与触发结果都会发出 `schedule.changed` 事件，客户端可据此刷新列表。
 
