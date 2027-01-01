@@ -82,6 +82,8 @@ longer receives it when a handoff swaps it.
 
 - The data root carries one factory skill, `ai-zen` (`<data root>/v2/skills/ai-zen/`: `SKILL.md` plus six reference files): the startup bootstrap writes it when the directory is missing and leaves an existing one untouched, so every session can load it with `load_skill` to learn where and how to change this runtime (settings, assistant definitions, skills, user tools, MCP servers, user plugins, schedules, delegation). `FactoryDocuments` gains `skills` (empty in the testbed seed).
 
+- Command termination is uniform for timeout and cancellation: off Windows the process group gets `SIGTERM` first and `SIGKILL` two seconds later if it is still alive; Windows has no signal to forward, so `taskkill /T /F` ends the whole process tree instead of only PowerShell. The first timeout or cancellation decides the outcome and neither touches a command that has already exited. The result now carries the output collected before the end (with `terminated: "aborted"` or `"timeout"`) instead of an empty stub, so the pushed message matches what is in it; a command cancelled before it started settles with no output and `killed: false`.
+
 ## [1.1.0] - 2026-11-09
 
 > Cancelling a handoff now means "go back to how it was". Before this release `Ctrl+C` only

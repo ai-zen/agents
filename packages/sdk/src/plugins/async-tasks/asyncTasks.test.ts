@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -362,6 +363,37 @@ describe("后台任务的结果投回会话", () => {
     expect(await callTool(cancel, agent, cwd, session_id, { task_id: "" })).toContain(
       'async_cancel expects "task_id" to be a non-empty string',
     );
+  }, 30_000);
+
+  it("取消后结果带着命令已产生的输出回来：terminated 为 aborted", async () => {
+    const { app, cwd } = await testbed(new QuietModel());
+    const session_id = await wokenSession(app, cwd);
+    const agent = await agentOf(app, session_id);
+    const exec = await toolOf(app, session_id, ASYNC_EXEC_TOOL);
+    const cancel = await toolOf(app, session_id, ASYNC_CANCEL_TOOL);
+
+    const receipt = JSON.parse(
+      await callTool(exec, agent, cwd, session_id, {
+        command: "printf kept; sleep 30 & echo $! > child.pid; wait",
+        cwd: null,
+        timeout: null,
+      }),
+    ) as { task_id: string };
+    await until(() => existsSync(join(cwd, "child.pid")), "命令已启动它的子进程");
+
+    expect(
+      JSON.parse(await callTool(cancel, agent, cwd, session_id, { task_id: receipt.task_id })),
+    ).toEqual({ task_id: receipt.task_id, cancelled: true });
+
+    await until(
+      () => agent.messages.some((message) => textOf(message).includes('"terminated":"aborted"')),
+      "取消后的结果推回会话",
+    );
+    const delivered = agent.messages.find((message) =>
+      textOf(message).includes('"terminated":"aborted"'),
+    );
+    expect(delivered?.source).toEqual({ kind: "tool", label: ASYNC_EXEC_TOOL });
+    expect(textOf(delivered as AgentNS.Message)).toContain('"stdout":"kept"');
   }, 30_000);
 
   it("后台任务的结果按「急」那一档回来：一次回答里堵着别的工具，它照样在下一个请求里就到", async () => {

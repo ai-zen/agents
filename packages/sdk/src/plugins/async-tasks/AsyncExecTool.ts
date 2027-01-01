@@ -27,8 +27,8 @@ export class AsyncExecTool implements Tool {
       timeout: {
         type: ["number", "null"],
         description:
-          "Timeout in milliseconds (null means no timeout). When it fires the whole process group is " +
-          "killed, and the pushed result says the command was killed by the timeout.",
+          "Timeout in milliseconds (null means no timeout). When it fires, the command and " +
+          "everything it started are ended, and the pushed result says the command was killed by the timeout.",
       },
     },
     required: ["command", "cwd", "timeout"],

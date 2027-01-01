@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 
 export interface ShellPlan {
   readonly file: string;
@@ -57,6 +57,7 @@ export function runCommand(options: RunCommandOptions): CommandRun {
   const out: Buffer[] = [];
   const err: Buffer[] = [];
   let timeoutTimer: NodeJS.Timeout | undefined;
+  let forceTimer: NodeJS.Timeout | undefined;
   let graceTimer: NodeJS.Timeout | undefined;
   let drainTimer: NodeJS.Timeout | undefined;
   let exitCode: number | null = null;
@@ -72,52 +73,63 @@ export function runCommand(options: RunCommandOptions): CommandRun {
     if (settled) return;
     settled = true;
     if (timeoutTimer) clearTimeout(timeoutTimer);
+    if (forceTimer) clearTimeout(forceTimer);
     if (graceTimer) clearTimeout(graceTimer);
     if (drainTimer) clearTimeout(drainTimer);
     signal?.removeEventListener("abort", onAbort);
     resolveResult(value);
   };
 
-  const settleFromCollected = (forced?: "timeout"): void => {
+  const settleFromCollected = (): void => {
     settle({
       stdout: Buffer.concat(out).toString(),
       stderr: Buffer.concat(err).toString(),
       exitCode,
       killed: terminated !== undefined || exitSignal !== null,
-      terminated: terminated ?? forced,
+      terminated,
       truncated: truncated || undefined,
     });
   };
 
-  function killProcessGroup(): void {
+  function signalGroup(signalName: NodeJS.Signals): void {
     if (!child?.pid) return;
     if (process.platform === "win32") {
+      spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
       child.kill("SIGKILL");
       return;
     }
     try {
-      process.kill(-child.pid, "SIGKILL");
+      process.kill(-child.pid, signalName);
     } catch {
-      child.kill("SIGKILL");
+      child.kill(signalName);
     }
   }
 
-  const abortedResult = (): CommandResult => ({
-    stdout: "",
-    stderr: "Process aborted",
-    exitCode: null,
-    killed: true,
-    terminated: "aborted",
-  });
+  // The first timeout or cancellation decides the outcome; a command that has already exited, or
+  // is already being ended, is not touched by a later one.
+  function terminate(kind: "timeout" | "aborted"): void {
+    if (settled || exited || terminated !== undefined) return;
+    terminated = kind;
+
+    if (process.platform === "win32") {
+      // Windows has no termination signal to forward: end the whole process tree.
+      signalGroup("SIGKILL");
+      graceTimer = setTimeout(settleFromCollected, KILL_GRACE_MS);
+      return;
+    }
+    signalGroup("SIGTERM");
+    forceTimer = setTimeout(() => {
+      signalGroup("SIGKILL");
+      graceTimer = setTimeout(settleFromCollected, KILL_GRACE_MS);
+    }, KILL_GRACE_MS);
+  }
 
   function onAbort(): void {
-    terminated = "aborted";
-    killProcessGroup();
-    settle(abortedResult());
+    terminate("aborted");
   }
 
   if (signal?.aborted === true) {
-    settle(abortedResult());
+    settle({ stdout: "", stderr: "", exitCode: null, killed: false, terminated: "aborted" });
     return { result };
   }
 
@@ -138,7 +150,7 @@ export function runCommand(options: RunCommandOptions): CommandRun {
       target.push(chunk);
       if (bytes > MAX_BUFFER) {
         truncated = true;
-        killProcessGroup();
+        signalGroup("SIGKILL");
       }
     };
   child.stdout?.on("data", collect(out));
@@ -159,7 +171,7 @@ export function runCommand(options: RunCommandOptions): CommandRun {
     exitCode = code;
     exitSignal = sig;
 
-    drainTimer = setTimeout(() => settleFromCollected(), STDIO_DRAIN_MS);
+    drainTimer = setTimeout(settleFromCollected, STDIO_DRAIN_MS);
   });
 
   child.on("close", (code, sig) => {
@@ -173,19 +185,7 @@ export function runCommand(options: RunCommandOptions): CommandRun {
   signal?.addEventListener("abort", onAbort, { once: true });
 
   if (timeoutMs !== undefined) {
-    timeoutTimer = setTimeout(() => {
-      terminated = "timeout";
-      killProcessGroup();
-      graceTimer = setTimeout(() => {
-        settle({
-          stdout: Buffer.concat(out).toString(),
-          stderr: Buffer.concat(err).toString(),
-          exitCode: null,
-          killed: true,
-          terminated: "timeout",
-        });
-      }, KILL_GRACE_MS);
-    }, timeoutMs);
+    timeoutTimer = setTimeout(() => terminate("timeout"), timeoutMs);
   }
 
   return { result };
