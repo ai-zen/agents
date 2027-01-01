@@ -40,7 +40,7 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     const app = withMemory(new App(await deps()));
 
     expect(app.seed.settings.default_agent).toBe("default");
-    expect(app.seed.models.text_models.length).toBe(64);
+    expect(app.seed.models.text_models.length).toBe(114);
     expect(app.seed.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
 
@@ -48,7 +48,7 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     const app = withMemory(new App({ ...(await deps()), seed: undefined }));
 
     expect(app.seed.settings.default_agent).toBe("default");
-    expect(app.seed.models.text_models.length).toBe(64);
+    expect(app.seed.models.text_models.length).toBe(114);
     expect(app.seed.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
 
@@ -64,7 +64,7 @@ describe("AppDeps.seed：出厂清单可选，缺省用出厂那一份", () => {
     );
 
     expect(second.models.endpoints.length).toBe(11);
-    expect(second.models.text_models.length).toBe(64);
+    expect(second.models.text_models.length).toBe(114);
     expect(second.models.image_models.length).toBe(4);
     expect(second.mcp.mcp_servers["socket-pty"]).toBeDefined();
   });
@@ -122,6 +122,21 @@ describe("出厂预装助手定义：default / router / worker", () => {
       ).toContain("Router");
     } finally {
       await app.stop();
+    }
+  });
+});
+
+describe("出厂模型目录", () => {
+  it("每个端点恰有一条 primary 模型，模型 id 不重复且都挂在已有端点下", () => {
+    const models = factoryDocuments().models;
+    const endpointIds = new Set(models.endpoints.map((one) => one.id));
+    expect(new Set(models.text_models.map((one) => one.id)).size).toBe(models.text_models.length);
+    for (const one of models.text_models) expect(endpointIds.has(one.endpoint_id)).toBe(true);
+    for (const endpoint of models.endpoints) {
+      const primaries = models.text_models.filter(
+        (one) => one.endpoint_id === endpoint.id && one.primary === true,
+      );
+      expect(primaries.map((one) => one.id)).toHaveLength(1);
     }
   });
 });
