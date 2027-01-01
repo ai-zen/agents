@@ -1,33 +1,48 @@
-import type { Dimension } from "../agents/Permissions.js";
+import { z } from "zod";
 
-export const REREAD_STAGES = ["models", "agents"] as const;
+import { dimensionSchema, type Dimension } from "../agents/Permissions.js";
+
+const REREAD_STAGES = ["models", "agents"] as const;
 
 export type ReloadStage = (typeof REREAD_STAGES)[number];
 
+const dimensionCounts = z.record(z.enum(dimensionSchema.options), z.number());
+
+const reloadedSourceSchema = z.object({
+  id: z.string(),
+  counts: dimensionCounts,
+
+  failed: z.boolean(),
+});
+
+export const workspaceReloadReportSchema = z.object({
+  workspace_id: z.string(),
+
+  cwd: z.string(),
+
+  live: z.boolean(),
+
+  reread: z.object({ models: z.boolean(), agents: z.boolean() }),
+
+  errors: z.array(z.object({ stage: z.enum(REREAD_STAGES), reason: z.string() })),
+
+  sources: z.array(reloadedSourceSchema),
+
+  available: dimensionCounts,
+
+  not_refreshed: z.array(
+    z.object({ workspace_id: z.string(), cwd: z.string(), live: z.boolean() }),
+  ),
+});
+
 export type ReloadCounts = Readonly<Record<Dimension, number>>;
 
-export interface ReloadedSource {
-  readonly id: string;
-  readonly counts: ReloadCounts;
+export type ReloadedSource = z.infer<typeof reloadedSourceSchema>;
 
-  readonly failed: boolean;
-}
-
-export interface NotRefreshedWorkspace {
+interface NotRefreshedWorkspace {
   readonly workspace_id: string;
   readonly cwd: string;
   readonly live: boolean;
 }
 
-export interface WorkspaceReloadReport {
-  readonly workspace_id: string;
-  readonly cwd: string;
-
-  readonly live: boolean;
-  readonly reread: Readonly<Record<ReloadStage, boolean>>;
-  readonly errors: readonly { readonly stage: ReloadStage; readonly reason: string }[];
-  readonly sources: readonly ReloadedSource[];
-  readonly available: ReloadCounts;
-
-  readonly not_refreshed: readonly NotRefreshedWorkspace[];
-}
+export type WorkspaceReloadReport = z.infer<typeof workspaceReloadReportSchema>;

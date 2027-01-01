@@ -346,7 +346,7 @@ export class Workspaces {
 }
 
 interface Readings {
-  readonly sources: readonly ReloadedSource[];
+  readonly sources: ReloadedSource[];
   readonly counts: ReloadCounts;
 }
 

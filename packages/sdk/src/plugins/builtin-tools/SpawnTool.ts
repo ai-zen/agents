@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
 
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import { shellPlan } from "./commandRun.js";
 import { resolveIn } from "./resolve.js";
 
-export class SpawnTool implements Tool {
+export class SpawnTool extends ArgsTool {
   readonly name = "spawn";
   readonly description =
     "Start a command and return immediately: it reports the pid only, without the exit status or " +
@@ -31,9 +31,7 @@ export class SpawnTool implements Tool {
     additionalProperties: false,
   };
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const command = stringArg(args, "command");
     if (command === undefined) return 'spawn expects "command" to be a string';
     const given = stringArg(args, "cwd");

@@ -137,37 +137,29 @@ async function ensureSeedAgent(
   deps: BootstrapDeps,
 ): Promise<BootstrapStep> {
   const path = join(agentsDir, `${template.id}.json`);
-  const read = await readJsonFile(path, deps.t);
+  const read = await readOrRecoverJson(
+    path,
+    deps,
+    () => writeDefinition(path, template),
+    (why, kept) =>
+      deps.t(
+        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的助手定义",
+        { path, why, archived: kept },
+      ),
+  );
+  if (read.kind === "done") return read.step;
+  const { document } = read;
 
-  if (read.kind === "missing") {
-    await mkdir(agentsDir, { recursive: true });
-    await writeDefinition(path, template);
-    return { outcome: "seeded" };
-  }
-  if (read.kind === "broken") {
-    const kept = await archiveBroken(path, deps.clock);
-    const warning = deps.t(
-      "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的助手定义",
-      {
-        path,
-        why: read.why,
-        archived: kept,
-      },
-    );
-    await writeDefinition(path, template);
-    return { outcome: "recovered", archived: { path, archived: kept }, warning };
-  }
+  refuseForeign(path, document, deps.t);
 
-  refuseForeign(path, read.document, deps.t);
-
-  if (read.document.custom === true) return { outcome: "kept" };
+  if (document.custom === true) return { outcome: "kept" };
 
   const messages = template.messages;
-  if (sameMessages(read.document.messages, messages)) return { outcome: "kept" };
+  if (sameMessages(document.messages, messages)) return { outcome: "kept" };
   await writeJsonFile(
     path,
     stamped({
-      ...read.document,
+      ...document,
       messages,
       updated_at: new Date().toISOString(),
     }),
@@ -180,26 +172,42 @@ async function ensureDefaultMcpConfig(
   seed: FactoryDocuments,
   deps: BootstrapDeps,
 ): Promise<BootstrapStep> {
-  const read = await readJsonFile(path, deps.t);
+  const read = await readOrRecoverJson(
+    path,
+    deps,
+    () => writeJsonFile(path, seed.mcp),
+    (why, kept) =>
+      deps.t(
+        "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的 MCP 配置",
+        { path, why, archived: kept },
+      ),
+  );
+  return read.kind === "done" ? read.step : { outcome: "kept" };
+}
 
+type Recovered =
+  | { readonly kind: "document"; readonly document: Record<string, unknown> }
+  | { readonly kind: "done"; readonly step: BootstrapStep };
+
+async function readOrRecoverJson(
+  path: string,
+  deps: BootstrapDeps,
+  writeDefault: () => Promise<void>,
+  warning: (why: string, kept: string) => string,
+): Promise<Recovered> {
+  const read = await readJsonFile(path, deps.t);
+  if (read.kind === "document") return { kind: "document", document: read.document };
   if (read.kind === "missing") {
-    await writeJsonFile(path, seed.mcp);
-    return { outcome: "seeded" };
+    await writeDefault();
+    return { kind: "done", step: { outcome: "seeded" } };
   }
-  if (read.kind === "broken") {
-    const kept = await archiveBroken(path, deps.clock);
-    const warning = deps.t(
-      "无法读取「{path}」：{why}；已将其改名归档为「{archived}」，并写回出厂默认的 MCP 配置",
-      {
-        path,
-        why: read.why,
-        archived: kept,
-      },
-    );
-    await writeJsonFile(path, seed.mcp);
-    return { outcome: "recovered", archived: { path, archived: kept }, warning };
-  }
-  return { outcome: "kept" };
+  const kept = await archiveBroken(path, deps.clock);
+  const warn = warning(read.why, kept);
+  await writeDefault();
+  return {
+    kind: "done",
+    step: { outcome: "recovered", archived: { path, archived: kept }, warning: warn },
+  };
 }
 
 async function writeDefinition(

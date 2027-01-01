@@ -5,6 +5,7 @@ import { commandOutputContent } from "../builtin-tools/commandOutput.js";
 import { type CommandResult, runCommand } from "../builtin-tools/commandRun.js";
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
+import { pushSessionUpdate } from "../session/push.js";
 import { ASYNC_EXEC_TOOL } from "./names.js";
 import type { AsyncTaskRow } from "./records.js";
 
@@ -147,20 +148,15 @@ export class AsyncTasks {
   }
 
   private announce(session_id: string): void {
-    const live = this.app.sessions.get(session_id);
-    if (live === undefined) return;
-    void live
-      .then((session) => {
-        session.emitUpdate({ sessionUpdate: "_async_tasks", tasks: this.tasksOf(session_id) });
-      })
-      .catch((cause: unknown) => {
-        this.app.log.warn(
-          this.app.translator.t("[async-tasks] 会话「{session_id}」的任务清单未能公布：{why}", {
-            session_id,
-            why: describe(cause),
-          }),
-        );
-      });
+    pushSessionUpdate(this.app.sessions, this.app.log, {
+      session_id,
+      update: () => ({ sessionUpdate: "_async_tasks", tasks: this.tasksOf(session_id) }),
+      fail: (id, why) =>
+        this.app.translator.t("[async-tasks] 会话「{session_id}」的任务清单未能公布：{why}", {
+          session_id: id,
+          why,
+        }),
+    });
   }
 
   private supervise(session_id: string, agent: Agent): void {

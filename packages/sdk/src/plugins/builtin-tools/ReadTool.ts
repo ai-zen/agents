@@ -2,17 +2,17 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { ToolDeps } from "./BuiltinSource.js";
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import { guardOutput } from "./outputGuard.js";
 import { resolveIn } from "./resolve.js";
 
 const READ_LIMIT = 300 * 1024;
 
-export class ReadTool implements Tool {
+export class ReadTool extends ArgsTool {
   readonly name = "read";
   readonly description =
     "Read a file, or a range of it. Without a range a file over 300 KiB is refused with its size, " +
@@ -34,11 +34,11 @@ export class ReadTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly deps: ToolDeps) {}
+  constructor(private readonly deps: ToolDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const path = stringArg(args, "path");
     if (path === undefined) return 'read expects "path" to be a string';
 

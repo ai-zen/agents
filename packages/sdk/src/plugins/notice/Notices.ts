@@ -1,5 +1,5 @@
 import type { App } from "../../app/App.js";
-import { describe } from "../../app/document.js";
+import { pushSessionUpdate } from "../session/push.js";
 import type { NoticeLevel, NoticeRow } from "./records.js";
 
 export type NoticeDeps = Pick<
@@ -73,21 +73,15 @@ export class Notices {
   private emit(row: NoticeRow): void {
     const session_id = row.session_id;
     if (session_id === undefined || session_id === null) return;
-    const live = this.app.sessions.get(session_id);
-    if (live === undefined) return;
-    void (async () => {
-      const session = await this.app.sessions.liveIfAssembled(session_id, live, "它的通知无法送达");
-      if (session === undefined) return;
-      try {
-        session.emitUpdate({ sessionUpdate: "_notice", notice: row });
-      } catch (cause) {
-        this.app.log.warn(
-          this.app.translator.t("无法向会话「{session_id}」推送通知：{why}", {
-            session_id,
-            why: describe(cause),
-          }),
-        );
-      }
-    })();
+    pushSessionUpdate(this.app.sessions, this.app.log, {
+      session_id,
+      update: () => ({ sessionUpdate: "_notice", notice: row }),
+      what: "它的通知无法送达",
+      fail: (id, why) =>
+        this.app.translator.t("无法向会话「{session_id}」推送通知：{why}", {
+          session_id: id,
+          why,
+        }),
+    });
   }
 }

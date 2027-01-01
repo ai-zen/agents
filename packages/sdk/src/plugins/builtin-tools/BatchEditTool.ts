@@ -1,9 +1,9 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { asRecord, describe, textOf } from "../../app/document.js";
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 import { REPLACEMENT_PROPERTIES, replaceText } from "./textEdit.js";
 
@@ -13,7 +13,7 @@ interface FailedReplacement {
   readonly reason: string;
 }
 
-export class BatchEditTool implements Tool {
+export class BatchEditTool extends ArgsTool {
   readonly name = "batch_edit";
   readonly description =
     "Edit a file with many replacements in one call: they apply in order, each against the content " +
@@ -39,9 +39,7 @@ export class BatchEditTool implements Tool {
     additionalProperties: false,
   };
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const path = stringArg(args, "path");
     if (path === undefined) return 'batch_edit expects "path" to be a string';
     const replacements = args.replacements;

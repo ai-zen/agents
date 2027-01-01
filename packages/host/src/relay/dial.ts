@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 
 import type { Paths } from "@ai-zen/agents-sdk";
 
-import { UsageError } from "../usage.js";
+import { UsageError } from "@ai-zen/agents-relay";
 import { hostIdProblem, readOrCreateHostId, readRelayKey, relayKeyProblem } from "./identity.js";
 
 export interface RelayTarget {

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readdir, readFile } from "node:fs/promises";
 import type { Translator } from "../../app/translator/index.js";
 import { join } from "node:path";
@@ -104,10 +105,12 @@ async function loadToolFile(
     return undefined;
   }
 
-  const restore = installHostGuards(filepath);
+  const restore = installHostGuards();
   try {
     const url = `${pathToFileURL(filepath).href}?t=${options.clock.now()}`;
-    const mod = await importWithTimeout(url, DEFAULT_IMPORT_TIMEOUT_MS, options.translator);
+    const mod = await importingFile.run(filepath, () =>
+      importWithTimeout(url, DEFAULT_IMPORT_TIMEOUT_MS, options.translator),
+    );
     return adaptExport(mod, filepath, options);
   } catch (cause) {
     options.log.warn(
@@ -143,18 +146,34 @@ class UserToolExitError extends Error {
   }
 }
 
-function installHostGuards(file?: string): () => void {
-  const realExit = process.exit;
-  const realAbort = process.abort;
-  const realLog = console.log;
-  const realInfo = console.info;
-  const realDebug = console.debug;
+const importingFile = new AsyncLocalStorage<string>();
+
+interface HostGuards {
+  readonly exit: typeof process.exit;
+  readonly abort: typeof process.abort;
+  readonly log: typeof console.log;
+  readonly info: typeof console.info;
+  readonly debug: typeof console.debug;
+}
+
+let guardCount = 0;
+let savedGuards: HostGuards | undefined;
+
+function installHostGuards(): () => void {
+  savedGuards ??= {
+    exit: process.exit,
+    abort: process.abort,
+    log: console.log,
+    info: console.info,
+    debug: console.debug,
+  };
+  guardCount += 1;
 
   process.exit = (code?: number): never => {
-    throw new UserToolExitError(code, file);
+    throw new UserToolExitError(code, importingFile.getStore());
   };
   process.abort = (): never => {
-    throw new UserToolExitError(undefined, file);
+    throw new UserToolExitError(undefined, importingFile.getStore());
   };
 
   const redirected = (...args: unknown[]): void => {
@@ -164,12 +183,19 @@ function installHostGuards(file?: string): () => void {
   console.info = redirected;
   console.debug = redirected;
 
+  let restored = false;
   return () => {
-    process.exit = realExit;
-    process.abort = realAbort;
-    console.log = realLog;
-    console.info = realInfo;
-    console.debug = realDebug;
+    if (restored) return;
+    restored = true;
+    guardCount -= 1;
+    if (guardCount > 0) return;
+    const saved = savedGuards!;
+    savedGuards = undefined;
+    process.exit = saved.exit;
+    process.abort = saved.abort;
+    console.log = saved.log;
+    console.info = saved.info;
+    console.debug = saved.debug;
   };
 }
 

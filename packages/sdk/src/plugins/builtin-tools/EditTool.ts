@@ -1,13 +1,13 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 import { REPLACEMENT_PROPERTIES, replaceText } from "./textEdit.js";
 
-export class EditTool implements Tool {
+export class EditTool extends ArgsTool {
   readonly name = "edit";
   readonly description =
     "Edit text in a file: replace one exact match, or all matches when is_replace_all is true. " +
@@ -23,9 +23,7 @@ export class EditTool implements Tool {
     additionalProperties: false,
   };
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const path = stringArg(args, "path");
     if (path === undefined) return 'edit expects "path" to be a string';
     const old_text = stringArg(args, "old_text");

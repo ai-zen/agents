@@ -145,6 +145,37 @@ export interface AgentEvents {
 type HookContext =
   LifecycleContext | OuterLoopContext | InnerLoopContext | ToolHookContext | UnknownToolContext;
 
+type DispatchedHook =
+  | "onStart"
+  | "onAbort"
+  | "onInboxOutputPaused"
+  | "onInboxOutputResumed"
+  | "onInboxInputPaused"
+  | "onInboxInputResumed"
+  | "onOuterLoopStart"
+  | "onOuterLoopEnd"
+  | "onInnerLoopStart"
+  | "onInnerLoopEnd"
+  | "onToolStart"
+  | "onUnknownTool"
+  | "onToolEnd";
+
+const HOOK_EVENTS: Readonly<Record<DispatchedHook, keyof AgentEvents>> = {
+  onStart: "start",
+  onAbort: "abort",
+  onInboxOutputPaused: "inbox-output-paused",
+  onInboxOutputResumed: "inbox-output-resumed",
+  onInboxInputPaused: "inbox-input-paused",
+  onInboxInputResumed: "inbox-input-resumed",
+  onOuterLoopStart: "outer-loop-start",
+  onOuterLoopEnd: "outer-loop-end",
+  onInnerLoopStart: "inner-loop-start",
+  onInnerLoopEnd: "inner-loop-end",
+  onToolStart: "tool-start",
+  onUnknownTool: "unknown-tool",
+  onToolEnd: "tool-end",
+};
+
 export class Agent extends AgentContext {
   private _state: AgentNS.AgentState = "idle";
 
@@ -208,17 +239,13 @@ export class Agent extends AgentContext {
     return undefined;
   }
 
-  private async dispatch(hook: keyof AgentHooks, ctx: HookContext): Promise<string | undefined> {
+  private async dispatch(hook: DispatchedHook, ctx: HookContext): Promise<string | undefined> {
     const denied = await this.dispatchHook(hook, ctx);
     if (denied !== undefined) {
       this.emit("denied", { agent: this, hook, reason: denied });
       return denied;
     }
-    const name = hook
-      .slice(2)
-      .replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
-      .replace(/^-/, "");
-    this.emit(name as never, ctx as never);
+    this.emit(HOOK_EVENTS[hook], ctx as never);
     return undefined;
   }
 
@@ -269,222 +296,233 @@ export class Agent extends AgentContext {
     if (!this.dead) this.lifecycle = "stopped";
   }
 
+  private initialContext(): InnerLoopContext {
+    const request: ChatRequest & { messages: AgentNS.Message[] } = {
+      params: { ...this.params },
+      messages: this.messages.filter(isSendable).map((message) => ({
+        ...message,
+        content: Array.isArray(message.content) ? [...message.content] : message.content,
+      })),
+      tools: this.sent_tools.map((tool) => ({
+        type: "function" as const,
+        function: {
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        },
+      })),
+    };
+    const answer = new Message({
+      id: this.new_message_id(),
+      role: AgentNS.Role.Assistant,
+      status: AgentNS.MessageStatus.Pending,
+      model_id: this.model.id,
+    });
+    return { agent: this, request, answer };
+  }
+
   private async innerLoops(): Promise<void> {
     while (true) {
       if (this.dead) return;
 
-      const request: ChatRequest & { messages: AgentNS.Message[] } = {
-        params: { ...this.params },
-        messages: this.messages.filter(isSendable).map((message) => ({
-          ...message,
-          content: Array.isArray(message.content) ? [...message.content] : message.content,
-        })),
-        tools: this.sent_tools.map((tool) => ({
-          type: "function" as const,
-          function: {
-            name: tool.name,
-            description: tool.description,
-            parameters: tool.parameters,
-          },
-        })),
-      };
-      const answer = new Message({
-        id: this.new_message_id(),
-        role: AgentNS.Role.Assistant,
-        status: AgentNS.MessageStatus.Pending,
-        model_id: this.model.id,
-      });
-      const innerCtx: InnerLoopContext = { agent: this, request, answer };
+      const innerCtx = this.initialContext();
       if ((await this.dispatch("onInnerLoopStart", innerCtx)) !== undefined) return;
-      this.append(answer);
+      this.append(innerCtx.answer);
       if (this.dead) return;
 
-      let hadTools = false;
-      turn: {
-        const controller = new AbortController();
-        const abortRx = new Promise<void>((resolve) => {
-          controller.signal.addEventListener("abort", () => resolve(), { once: true });
-        });
-        this.controller = controller;
-
-        try {
-          this.emit("request-ready", { agent: this, request: innerCtx.request });
-
-          const onopen = (): void => {
-            answer.status = AgentNS.MessageStatus.Writing;
-            this.emit("request-open", { agent: this, answer });
-          };
-          const onerror = (cause: unknown): void => {
-            this.emit("request-error", {
-              agent: this,
-              answer,
-              error: cause instanceof Error ? cause : new Error(String(cause)),
-            });
-          };
-
-          try {
-            for await (const delta of this.model.run(innerCtx.request, {
-              signal: controller.signal,
-              onopen,
-              onerror,
-            })) {
-              this.emit("delta", { agent: this, chunk: delta, answer });
-              applyChunk(answer, delta);
-            }
-          } catch (error) {
-            if (controller.signal.aborted) throw error;
-            throw error instanceof AgentError
-              ? error
-              : new AgentError(
-                  "stream-failed",
-                  error instanceof Error ? error.message : String(error),
-                  { cause: error },
-                );
-          }
-
-          if (controller.signal.aborted) {
-            answer.status = AgentNS.MessageStatus.Aborted;
-            this.emit("message-changed", { agent: this, message: answer });
-            break turn;
-          }
-
-          answer.status = AgentNS.MessageStatus.Completed;
-          this.emit("message-changed", { agent: this, message: answer });
-          this.emit("response-finished", { agent: this, answer });
-
-          const calls = (answer.tool_calls ?? []).filter(isSendableCall);
-          if (calls.length > 0) {
-            const jobs = calls.map((call) => ({
-              call,
-              result: this.append(Message.Tool(call)),
-            }));
-            await Promise.all(
-              jobs.map(async ({ call, result }) => {
-                const matched = this.tools.find((tool) => tool.name === call.function?.name);
-
-                const toolCtx = new ToolCallContext({
-                  agent: this,
-                  cwd: this.cwd,
-                  session_id: this.session_id,
-                  tool_call: call,
-                  tool: matched,
-                  result_message: result,
-                  signal: controller.signal,
-                });
-
-                const failedContent = (error: unknown): string => {
-                  const text =
-                    (error as { message?: string } | undefined)?.message ?? String(error);
-                  return `tool ${call.function?.name} failed: ${text}`;
-                };
-
-                let toolDenied: string | undefined;
-                let toolStatus: AgentNS.MessageStatus = AgentNS.MessageStatus.Error;
-                try {
-                  toolDenied = matched
-                    ? await this.dispatch("onToolStart", { agent: this, tool_call: toolCtx })
-                    : await this.dispatch("onUnknownTool", {
-                        agent: this,
-                        tool_call: call,
-                        available_tools: this.tools,
-                        signal: controller.signal,
-                      });
-                  if (toolDenied !== undefined) {
-                    result.content = toolDenied;
-                    toolStatus = AgentNS.MessageStatus.Completed;
-                  } else if (!matched) {
-                    result.content = `unknown tool: ${call.function?.name}, no matching tool implementation was found`;
-                    toolStatus = AgentNS.MessageStatus.Completed;
-                  } else if (toolCtx.parse_error) {
-                    result.content = `argument parse error: ${toolCtx.parse_error}\ncheck the argument format you provided and make sure it is valid JSON`;
-                    toolStatus = AgentNS.MessageStatus.Error;
-                  } else {
-                    const running = matched.call(toolCtx.parsed_args ?? {}, toolCtx).then(
-                      (value) => ({ value }),
-                      (error: unknown) => ({ error }),
-                    );
-                    const first = await Promise.race([running, abortRx.then(() => undefined)]);
-
-                    const settled =
-                      first ??
-                      (await Promise.race([
-                        running,
-                        new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined))),
-                      ]));
-                    if (settled === undefined) {
-                      toolStatus = AgentNS.MessageStatus.Aborted;
-                    } else if ("error" in settled) {
-                      result.content = failedContent(settled.error);
-                      toolStatus =
-                        first === undefined
-                          ? AgentNS.MessageStatus.Aborted
-                          : AgentNS.MessageStatus.Error;
-                    } else {
-                      if (settled.value !== undefined) {
-                        result.content =
-                          typeof settled.value === "string" ? settled.value : [...settled.value];
-                      }
-                      toolStatus =
-                        first === undefined
-                          ? AgentNS.MessageStatus.Aborted
-                          : AgentNS.MessageStatus.Completed;
-                    }
-                  }
-                } catch (error) {
-                  result.content = failedContent(error);
-                  toolStatus = AgentNS.MessageStatus.Error;
-                } finally {
-                  if (toolStatus === AgentNS.MessageStatus.Aborted && !hasContent(result)) {
-                    result.content = this.aborted_reason;
-                  }
-                  result.status = toolStatus;
-                  this.emit("message-changed", { agent: this, message: result });
-                }
-
-                if (matched && toolDenied === undefined) {
-                  await this.dispatch("onToolEnd", { agent: this, tool_call: toolCtx });
-                }
-              }),
-            );
-            hadTools = true;
-          }
-
-          if (controller.signal.aborted) hadTools = false;
-          break turn;
-        } catch (error) {
-          if (controller.signal.aborted) {
-            answer.status = AgentNS.MessageStatus.Aborted;
-            this.emit("message-changed", { agent: this, message: answer });
-            break turn;
-          }
-
-          const agentError =
-            error instanceof AgentError ? error : new AgentError("stream-failed", String(error));
-          answer.status = AgentNS.MessageStatus.Error;
-
-          answer.error = agentError;
-          this.emit("message-changed", { agent: this, message: answer });
-          this.emit("failed", { agent: this, error: agentError, answer });
-          break turn;
-        } finally {
-          this.controller = undefined;
-        }
-      }
-
+      const hadTools = await this.runTurn(innerCtx);
       await this.dispatch("onInnerLoopEnd", innerCtx);
 
       if (!hadTools) return;
+      this.absorbHighPriorityEntries();
+    }
+  }
 
-      const landed = this.inbox.takeAll((entry) => entry.priority === "high");
-      if (landed.length > 0) {
-        for (const entry of landed) {
-          const incoming = inboxEntryMessage(entry);
-          if (incoming) this.append(incoming);
+  private async runTurn(innerCtx: InnerLoopContext): Promise<boolean> {
+    const { answer } = innerCtx;
+    const controller = new AbortController();
+    const abortRx = new Promise<void>((resolve) => {
+      controller.signal.addEventListener("abort", () => resolve(), { once: true });
+    });
+    this.controller = controller;
+
+    let hadTools = false;
+    try {
+      this.emit("request-ready", { agent: this, request: innerCtx.request });
+
+      const onopen = (): void => {
+        answer.status = AgentNS.MessageStatus.Writing;
+        this.emit("request-open", { agent: this, answer });
+      };
+      const onerror = (cause: unknown): void => {
+        this.emit("request-error", {
+          agent: this,
+          answer,
+          error: cause instanceof Error ? cause : new Error(String(cause)),
+        });
+      };
+
+      try {
+        for await (const delta of this.model.run(innerCtx.request, {
+          signal: controller.signal,
+          onopen,
+          onerror,
+        })) {
+          this.emit("delta", { agent: this, chunk: delta, answer });
+          applyChunk(answer, delta);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) throw error;
+        throw error instanceof AgentError
+          ? error
+          : new AgentError(
+              "stream-failed",
+              error instanceof Error ? error.message : String(error),
+              { cause: error },
+            );
+      }
+
+      if (controller.signal.aborted) {
+        this.markAborted(answer);
+        return false;
+      }
+
+      answer.status = AgentNS.MessageStatus.Completed;
+      this.emit("message-changed", { agent: this, message: answer });
+      this.emit("response-finished", { agent: this, answer });
+
+      const calls = (answer.tool_calls ?? []).filter(isSendableCall);
+      if (calls.length > 0) {
+        await this.runToolCalls(answer, calls, controller, abortRx);
+        hadTools = true;
+      }
+
+      if (controller.signal.aborted) hadTools = false;
+      return hadTools;
+    } catch (error) {
+      if (controller.signal.aborted) {
+        this.markAborted(answer);
+        return false;
+      }
+
+      const agentError =
+        error instanceof AgentError ? error : new AgentError("stream-failed", String(error));
+      answer.status = AgentNS.MessageStatus.Error;
+
+      answer.error = agentError;
+      this.emit("message-changed", { agent: this, message: answer });
+      this.emit("failed", { agent: this, error: agentError, answer });
+      return hadTools;
+    } finally {
+      this.controller = undefined;
+    }
+  }
+
+  private async runToolCalls(
+    answer: AgentNS.Message,
+    calls: AgentNS.ToolCall[],
+    controller: AbortController,
+    abortRx: Promise<void>,
+  ): Promise<void> {
+    const jobs = calls.map((call) => ({
+      call,
+      result: this.append(Message.Tool(call)),
+    }));
+    await Promise.all(
+      jobs.map(async ({ call, result }) => {
+        const matched = this.tools.find((tool) => tool.name === call.function?.name);
+
+        const toolCtx = new ToolCallContext({
+          agent: this,
+          cwd: this.cwd,
+          session_id: this.session_id,
+          tool_call: call,
+          tool: matched,
+          result_message: result,
+          signal: controller.signal,
+        });
+
+        let toolDenied: string | undefined;
+        let toolStatus: AgentNS.MessageStatus = AgentNS.MessageStatus.Error;
+        try {
+          toolDenied = matched
+            ? await this.dispatch("onToolStart", { agent: this, tool_call: toolCtx })
+            : await this.dispatch("onUnknownTool", {
+                agent: this,
+                tool_call: call,
+                available_tools: this.tools,
+                signal: controller.signal,
+              });
+          if (toolDenied !== undefined) {
+            result.content = toolDenied;
+            toolStatus = AgentNS.MessageStatus.Completed;
+          } else if (!matched) {
+            result.content = `unknown tool: ${call.function?.name}, no matching tool implementation was found`;
+            toolStatus = AgentNS.MessageStatus.Completed;
+          } else if (toolCtx.parse_error) {
+            result.content = `argument parse error: ${toolCtx.parse_error}\ncheck the argument format you provided and make sure it is valid JSON`;
+            toolStatus = AgentNS.MessageStatus.Error;
+          } else {
+            const running = matched.call(toolCtx.parsed_args ?? {}, toolCtx).then(
+              (value) => ({ value }),
+              (error: unknown) => ({ error }),
+            );
+            const first = await Promise.race([running, abortRx.then(() => undefined)]);
+
+            const settled =
+              first ??
+              (await Promise.race([
+                running,
+                new Promise<undefined>((resolve) => setImmediate(() => resolve(undefined))),
+              ]));
+            if (settled === undefined) {
+              toolStatus = AgentNS.MessageStatus.Aborted;
+            } else if ("error" in settled) {
+              result.content = failedToolContent(call, settled.error);
+              toolStatus =
+                first === undefined ? AgentNS.MessageStatus.Aborted : AgentNS.MessageStatus.Error;
+            } else {
+              if (settled.value !== undefined) {
+                result.content =
+                  typeof settled.value === "string" ? settled.value : [...settled.value];
+              }
+              toolStatus =
+                first === undefined
+                  ? AgentNS.MessageStatus.Aborted
+                  : AgentNS.MessageStatus.Completed;
+            }
+          }
+        } catch (error) {
+          result.content = failedToolContent(call, error);
+          toolStatus = AgentNS.MessageStatus.Error;
+        } finally {
+          if (toolStatus === AgentNS.MessageStatus.Aborted && !hasContent(result)) {
+            result.content = this.aborted_reason;
+          }
+          result.status = toolStatus;
+          this.emit("message-changed", { agent: this, message: result });
         }
 
-        this.emit("inbox-taken", { agent: this, entries: landed });
-      }
+        if (matched && toolDenied === undefined) {
+          await this.dispatch("onToolEnd", { agent: this, tool_call: toolCtx });
+        }
+      }),
+    );
+  }
+
+  private markAborted(answer: AgentNS.Message): void {
+    answer.status = AgentNS.MessageStatus.Aborted;
+    this.emit("message-changed", { agent: this, message: answer });
+  }
+
+  private absorbHighPriorityEntries(): void {
+    const landed = this.inbox.takeAll((entry) => entry.priority === "high");
+    if (landed.length === 0) return;
+    for (const entry of landed) {
+      const incoming = inboxEntryMessage(entry);
+      if (incoming) this.append(incoming);
     }
+    this.emit("inbox-taken", { agent: this, entries: landed });
   }
 
   stop(): void {
@@ -757,4 +795,9 @@ export class Agent extends AgentContext {
     this.emit("message-added", { agent: this, message: appended });
     return appended;
   }
+}
+
+function failedToolContent(call: AgentNS.ToolCall, error: unknown): string {
+  const text = (error as { message?: string } | undefined)?.message ?? String(error);
+  return `tool ${call.function?.name} failed: ${text}`;
 }

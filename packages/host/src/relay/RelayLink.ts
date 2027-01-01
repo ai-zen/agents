@@ -1,10 +1,9 @@
 import { WebSocket, type RawData } from "ws";
 
+import { heartbeatOf, type Heartbeat } from "@ai-zen/agents-relay";
 import {
   CLOSE_REPLACED,
   CLOSE_POLICY,
-  CONTROL_HEARTBEAT_MS,
-  CONTROL_PONG_WAIT_MS,
   RECONNECT_BASE_MS,
   RECONNECT_MAX_MS,
   attachMessageSchema,
@@ -49,8 +48,7 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
 
   let control: WebSocket | undefined;
   let retryTimer: NodeJS.Timeout | undefined;
-  let heartbeat: NodeJS.Timeout | undefined;
-  let pongTimer: NodeJS.Timeout | undefined;
+  let heartbeat: Heartbeat | undefined;
 
   const dialingAttaches = new Set<WebSocket>();
 
@@ -61,10 +59,8 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
   };
 
   const stopHeartbeat = (): void => {
-    if (heartbeat !== undefined) clearInterval(heartbeat);
-    if (pongTimer !== undefined) clearTimeout(pongTimer);
+    heartbeat?.stop();
     heartbeat = undefined;
-    pongTimer = undefined;
   };
 
   const dialAttach = (attachId: string): void => {
@@ -145,12 +141,6 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
       );
     });
 
-    socket.on("pong", () => {
-      if (pongTimer === undefined) return;
-      clearTimeout(pongTimer);
-      pongTimer = undefined;
-    });
-
     socket.on("message", (data: RawData, isBinary: boolean) => {
       const message = isBinary ? undefined : parseControlMessage(decodeFrame(data));
       if (message === undefined) {
@@ -167,15 +157,8 @@ export async function startRelayLink(options: RelayLinkOptions): Promise<RelayLi
             ? `relay: registered as ${message.hostId} (replaced the previous connection)`
             : `relay: registered as ${message.hostId}`,
         );
-        heartbeat = setInterval(() => {
-          if (socket.readyState !== WebSocket.OPEN) return;
-          pongTimer = setTimeout(() => {
-            socket.terminate();
-          }, CONTROL_PONG_WAIT_MS);
-          pongTimer.unref?.();
-          socket.ping();
-        }, CONTROL_HEARTBEAT_MS);
-        heartbeat.unref?.();
+        heartbeat = heartbeatOf(socket);
+        heartbeat.start();
         return;
       }
       if (message.type === "attach") {

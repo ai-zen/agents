@@ -1,16 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { createInterface, type Interface } from "node:readline";
 
-import { describe } from "../failure.js";
+import { describe, localHostProblemOf, refused } from "../failure.js";
 import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
 import { connectHost, localHostOf } from "@ai-zen/agents-sdk/server-client";
 
 export type AcpPipeOutcome =
   { readonly ok: true } | { readonly ok: false; readonly sentence: string };
-
-function refused(sentence: string): AcpPipeOutcome {
-  return { ok: false, sentence };
-}
 
 export async function pipeAcp(options: {
   readonly dataRoot: string;
@@ -19,16 +15,19 @@ export async function pipeAcp(options: {
   const paths = pathsFor(options.dataRoot);
   const found = localHostOf(paths);
   if (!found.ok) {
-    if (found.problem === "no-token") {
-      return refused(`Cannot present an app token: "${paths.tokenFile}" holds none`);
+    const problem = localHostProblemOf(found);
+    if (problem.kind === "no-token") {
+      return refused<AcpPipeOutcome>(
+        `Cannot present an app token: "${paths.tokenFile}" holds none`,
+      );
     }
     const why =
-      found.problem === "unreadable"
-        ? describe(found.cause)
-        : found.problem === "dead"
-          ? `process ${String(found.info.pid)} is not running`
+      problem.kind === "unreadable"
+        ? problem.why
+        : problem.kind === "dead"
+          ? `process ${String(problem.pid)} is not running`
           : `no discovery file at ${paths.hostFile}`;
-    return refused(`Cannot connect to the app at ${options.url}: ${why}`);
+    return refused<AcpPipeOutcome>(`Cannot connect to the app at ${options.url}: ${why}`);
   }
 
   let connected: Awaited<ReturnType<typeof connectHost>>;
@@ -38,7 +37,9 @@ export async function pipeAcp(options: {
       t: translatorFor("en"),
     });
   } catch (cause) {
-    return refused(`Cannot connect to the app at ${options.url}: ${describe(cause)}`);
+    return refused<AcpPipeOutcome>(
+      `Cannot connect to the app at ${options.url}: ${describe(cause)}`,
+    );
   }
 
   const connection_id = randomUUID();
@@ -84,7 +85,9 @@ export async function pipeAcp(options: {
     if (streamFailures.length > 0) throw streamFailures[0];
     return { ok: true };
   } catch (cause) {
-    return refused(`Cannot speak ACP on the app at ${options.url}: ${describe(cause)}`);
+    return refused<AcpPipeOutcome>(
+      `Cannot speak ACP on the app at ${options.url}: ${describe(cause)}`,
+    );
   } finally {
     lines?.close();
     await connected.socket.close();

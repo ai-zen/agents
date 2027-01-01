@@ -1,8 +1,8 @@
 import { readdir } from "node:fs/promises";
 
-import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { AgentNS, ToolCallContext } from "@ai-zen/agents-core";
 
-import { objectArg, stringArg } from "../builtin-tools/args.js";
+import { ArgsTool, stringArg } from "../builtin-tools/args.js";
 import type { SkillInfo } from "./discover.js";
 
 export const LOAD_SKILL_TOOL = "load_skill";
@@ -11,7 +11,7 @@ const DESCRIPTION =
   "Load the full guidance document of a Skill. A Skill is pre-authored expert guidance that is " +
   "expanded into the context once loaded.";
 
-export class LoadSkillTool implements Tool {
+export class LoadSkillTool extends ArgsTool {
   readonly name = LOAD_SKILL_TOOL;
   readonly description = DESCRIPTION;
   readonly parameters: AgentNS.ToolParameters;
@@ -19,6 +19,7 @@ export class LoadSkillTool implements Tool {
   private readonly byId: ReadonlyMap<string, SkillInfo>;
 
   constructor(skills: readonly SkillInfo[]) {
+    super();
     this.byId = new Map(skills.map((skill) => [skill.id, skill]));
     this.parameters = {
       type: "object",
@@ -35,11 +36,8 @@ export class LoadSkillTool implements Tool {
     };
   }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     void ctx;
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
 
     const name = stringArg(args, "name");
     if (name === undefined) return 'load_skill expects "name" to be a string';

@@ -3,6 +3,15 @@ import { readFileSync } from "node:fs";
 
 import { startRelay } from "./Relay.js";
 import { MIN_KEY_LENGTH } from "./protocol.js";
+import {
+  UsageError,
+  hostAddressOf,
+  portNumberOf,
+  refuseHostAfterPublic,
+  refusePublicAfterHost,
+  waitForSignal,
+  writeStderr,
+} from "./cliSupport.js";
 
 const DEFAULT_PORT = 8787;
 
@@ -24,12 +33,6 @@ The relay speaks plain WebSocket and terminates no TLS: put it behind a reverse 
 wss:// addresses only. Health check: GET /healthz -> 200 ok.
 `;
 
-class UsageError extends Error {}
-
-function writeStderr(line: string): void {
-  process.stderr.write(`${line}\n`);
-}
-
 interface RelayCliOptions {
   readonly host: string;
   readonly port: number;
@@ -49,35 +52,20 @@ function parseArgs(argv: readonly string[]): RelayCliOptions {
     const flag = argv[at];
     const value = argv[at + 1];
     if (flag === "--public") {
-      if (hostAsked) {
-        throw new UsageError(
-          "Cannot read command line: --host already picks the listen address, do not give --public as well",
-        );
-      }
+      refusePublicAfterHost(hostAsked);
       host = PUBLIC;
       publicAsked = true;
       continue;
     }
     if (flag === "--host") {
-      if (value === undefined) throw new UsageError("Cannot read --host: no address follows");
-      if (value.trim() === "") throw new UsageError("Cannot read --host: the address is empty");
-      if (publicAsked) {
-        throw new UsageError(
-          "Cannot read command line: --public already picks the listen address, do not give --host as well",
-        );
-      }
-      host = value;
+      host = hostAddressOf(value);
+      refuseHostAfterPublic(publicAsked);
       hostAsked = true;
       at += 1;
       continue;
     }
     if (flag === "--port") {
-      if (value === undefined) throw new UsageError("Cannot read --port: no number follows");
-      const parsed = Number(value);
-      if (value.trim() === "" || !Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
-        throw new UsageError(`Cannot read --port: "${value}" is not a port number`);
-      }
-      port = parsed;
+      port = portNumberOf(value);
       at += 1;
       continue;
     }
@@ -126,18 +114,6 @@ function readKeyFile(path: string): string {
 }
 
 class KeyFileError extends Error {}
-
-async function waitForSignal(): Promise<void> {
-  await new Promise<void>((resolve) => {
-    const finish = (): void => {
-      process.off("SIGINT", finish);
-      process.off("SIGTERM", finish);
-      resolve();
-    };
-    process.on("SIGINT", finish);
-    process.on("SIGTERM", finish);
-  });
-}
 
 async function runRelayCli(argv: readonly string[]): Promise<number> {
   if (argv.includes("--help")) {

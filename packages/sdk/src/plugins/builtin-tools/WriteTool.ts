@@ -1,13 +1,13 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 
-export class WriteTool implements Tool {
+export class WriteTool extends ArgsTool {
   readonly name = "write";
   readonly description = "Write a file, creating missing parent directories";
   readonly parameters = {
@@ -20,9 +20,7 @@ export class WriteTool implements Tool {
     additionalProperties: false,
   };
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const path = stringArg(args, "path");
     if (path === undefined) return 'write expects "path" to be a string';
     const content = stringArg(args, "content");

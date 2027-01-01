@@ -7,6 +7,7 @@ export function asyncTaskSource(tasks: AsyncTasks): Source {
   return staticToolSource(
     {
       id: "async-tasks",
+      requires: "asyncTasks",
       create: (app: AsyncTasks) => [new AsyncExecTool(app), new AsyncCancelTool(app)],
     },
     tasks,

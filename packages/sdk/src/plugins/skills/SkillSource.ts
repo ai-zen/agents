@@ -37,12 +37,10 @@ class SkillSource implements Source {
       ...this.listIn(ctx.cwd).map((skill) => ({
         name: skill.id,
         dimension: "skills" as const,
-        tool: () => new LoadSkillTool([skill]),
       })),
       {
         name: LOAD_SKILL_TOOL,
         dimension: "tools" as const,
-        tool: () => new LoadSkillTool([]),
       },
     ];
   }

@@ -5,17 +5,17 @@ import type { RecordUndo } from "../../app/scope.js";
 
 export type DomainName = "assets" | "sessions" | "asyncTasks" | "schedules";
 
-export interface Candidate {
-  readonly name: string;
-  readonly dimension: Dimension;
-
-  readonly tool: Tool | (() => Tool);
-
+export interface ToolRequirements {
   readonly requires?: DomainName;
 
   readonly requiresModelInput?: "image" | "file";
 
   readonly requiresImageModels?: boolean;
+}
+
+export interface Candidate extends ToolRequirements {
+  readonly name: string;
+  readonly dimension: Dimension;
 }
 
 export type Candidates = readonly Candidate[];
@@ -41,14 +41,14 @@ export interface StaticToolSourceOptions<D> {
   readonly id: string;
   readonly requires?: DomainName;
   readonly create: (app: D) => readonly Tool[];
-  readonly extra?: (tool: Tool) => Partial<Candidate>;
+  readonly extra?: (tool: Tool) => ToolRequirements;
 }
 
 export function staticToolSource<D>(options: StaticToolSourceOptions<D>, app: D): Source {
   return new StaticToolSource(options, app);
 }
 
-class StaticToolSource<D> implements Source {
+export class StaticToolSource<D> implements Source {
   readonly id: string;
   private instances: readonly Tool[] | undefined;
 
@@ -65,13 +65,12 @@ class StaticToolSource<D> implements Source {
     return this.list.map((tool) => ({
       name: tool.name,
       dimension: "tools",
-      tool,
       ...(this.options.requires === undefined ? {} : { requires: this.options.requires }),
       ...(this.options.extra?.(tool) ?? {}),
     }));
   }
 
-  instantiate(ctx: { readonly names: readonly string[] }): readonly Tool[] {
+  instantiate(ctx: InstantiateContext): readonly Tool[] {
     return pickTools(this.list, ctx.names);
   }
 

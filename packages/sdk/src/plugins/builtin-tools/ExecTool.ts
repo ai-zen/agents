@@ -1,13 +1,13 @@
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import type { ToolDeps } from "./BuiltinSource.js";
-import { objectArg, positiveArg, stringArg } from "./args.js";
+import { ArgsTool, positiveArg, stringArg } from "./args.js";
 import { commandOutputContent } from "./commandOutput.js";
 import { runCommand } from "./commandRun.js";
 
 export const MAX_EXEC_TIMEOUT_MS = 10_000;
 
-export class ExecTool implements Tool {
+export class ExecTool extends ArgsTool {
   readonly name = "exec";
   readonly description =
     "Execute a shell command in the session's project directory and return its output and exit " +
@@ -27,11 +27,11 @@ export class ExecTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly deps: ToolDeps) {}
+  constructor(private readonly deps: ToolDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const command = stringArg(args, "command");
     if (command === undefined) return 'exec expects "command" to be a string';
     const timeout = positiveArg(args, "timeout");

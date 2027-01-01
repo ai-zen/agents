@@ -2,9 +2,23 @@ import type { AgentHooks } from "@ai-zen/agents-core";
 
 import type { RecordUndo } from "./scope.js";
 
-export type StageName = {
-  [K in keyof AgentHooks]: K extends `on${infer Rest}` ? Uncapitalize<Rest> : K;
-}[keyof AgentHooks];
+export type StageName =
+  | "start"
+  | "inboxOutputPaused"
+  | "inboxOutputResumed"
+  | "inboxInputPaused"
+  | "inboxInputResumed"
+  | "abort"
+  | "idle"
+  | "stop"
+  | "kill"
+  | "outerLoopStart"
+  | "outerLoopEnd"
+  | "innerLoopStart"
+  | "innerLoopEnd"
+  | "toolStart"
+  | "unknownTool"
+  | "toolEnd";
 
 export type StageContext<K extends StageName> =
   NonNullable<AgentHooks[`on${Capitalize<K & string>}` & keyof AgentHooks]> extends (
@@ -52,16 +66,31 @@ export class Pipelines {
     for (const [stage, registered] of this.chains) {
       const chain = [...registered];
 
-      hooks[hookNameOf(stage)] = (ctx?: unknown) => runChain(chain, 0, ctx as StageContext<StageName>);
+      hooks[STAGE_HOOKS[stage]] = (ctx?: unknown) =>
+        runChain(chain, 0, ctx as StageContext<StageName>);
     }
     return hooks as AgentHooks;
   }
 }
 
-function hookNameOf(stage: StageName): string {
-  const name = String(stage);
-  return `on${name.charAt(0).toUpperCase()}${name.slice(1)}`;
-}
+const STAGE_HOOKS: Readonly<Record<StageName, keyof AgentHooks>> = {
+  start: "onStart",
+  inboxOutputPaused: "onInboxOutputPaused",
+  inboxOutputResumed: "onInboxOutputResumed",
+  inboxInputPaused: "onInboxInputPaused",
+  inboxInputResumed: "onInboxInputResumed",
+  abort: "onAbort",
+  idle: "onIdle",
+  stop: "onStop",
+  kill: "onKill",
+  outerLoopStart: "onOuterLoopStart",
+  outerLoopEnd: "onOuterLoopEnd",
+  innerLoopStart: "onInnerLoopStart",
+  innerLoopEnd: "onInnerLoopEnd",
+  toolStart: "onToolStart",
+  unknownTool: "onUnknownTool",
+  toolEnd: "onToolEnd",
+};
 
 function runChain(
   chain: readonly Middleware[],

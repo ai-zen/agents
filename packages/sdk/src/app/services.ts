@@ -69,3 +69,7 @@ export const SERVICE_NAMES = [
   "asyncTasks",
   "userPlugins",
 ] as const satisfies readonly ServiceName[];
+
+type ListedService = (typeof SERVICE_NAMES)[number];
+const allServicesListed: Exclude<ServiceName, ListedService> extends never ? true : never = true;
+void allServicesListed;

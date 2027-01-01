@@ -152,7 +152,7 @@ const slowSource: Source = {
   id: "test-slow",
   async discover(): Promise<void> {},
   candidates(): Candidates {
-    return [{ name: slowTool.name, dimension: "tools", tool: slowTool }];
+    return [{ name: slowTool.name, dimension: "tools" }];
   },
   instantiate(ctx): readonly Tool[] {
     return ctx.names.includes(slowTool.name) ? [slowTool] : [];

@@ -1,12 +1,11 @@
-import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { AgentNS, ToolCallContext } from "@ai-zen/agents-core";
 
 import { assetSectionOf } from "../asset/records.js";
-import type { DomainName } from "../workspace/Sources.js";
 
 import type { EndpointRow, ImageModelRow } from "../models/records.js";
 import { wireHeadersOf } from "../models/wireHeaders.js";
 import { describe } from "../../app/document.js";
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import type { ToolDeps } from "./BuiltinSource.js";
 
 interface ImagesPayload {
@@ -14,7 +13,7 @@ interface ImagesPayload {
   readonly data?: readonly { readonly url?: string; readonly b64_json?: string }[];
 }
 
-export class GenerateImageTool implements Tool {
+export class GenerateImageTool extends ArgsTool {
   readonly name = "generate_image";
   readonly description =
     "Generate an image from a text description. The picture is stored as an asset of this machine " +
@@ -49,15 +48,14 @@ export class GenerateImageTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires: DomainName = "assets";
+  constructor(private readonly deps: ToolDeps) {
+    super();
+  }
 
-  readonly requiresImageModels = true;
-
-  constructor(private readonly deps: ToolDeps) {}
-
-  async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(
+    args: Record<string, unknown>,
+    ctx: ToolCallContext,
+  ): Promise<AgentNS.ToolResult> {
     const prompt = (stringArg(args, "prompt") ?? "").trim();
     if (prompt === "") {
       return "generate_image requires the prompt parameter: a non-empty text description of the image";

@@ -3,7 +3,12 @@ import { join } from "node:path";
 import type { Tool } from "@ai-zen/agents-core";
 
 import type { App, Paths } from "../../app/App.js";
-import { pickTools, type Candidates, type Source } from "../workspace/Sources.js";
+import {
+  pickTools,
+  type Candidates,
+  type InstantiateContext,
+  type Source,
+} from "../workspace/Sources.js";
 import { type UserToolFile, discoverUserTools } from "./discover.js";
 
 export type UserToolDeps = Pick<App, "paths" | "clock" | "log" | "translator">;
@@ -39,11 +44,10 @@ class UserToolSource implements Source {
     return this.listIn(ctx.cwd).map((item) => ({
       name: item.tool.name,
       dimension: "tools" as const,
-      tool: item.tool,
     }));
   }
 
-  instantiate(ctx: { readonly cwd: string; readonly names: readonly string[] }): readonly Tool[] {
+  instantiate(ctx: InstantiateContext): readonly Tool[] {
     return pickTools(
       this.listIn(ctx.cwd).map((item) => item.tool),
       ctx.names,

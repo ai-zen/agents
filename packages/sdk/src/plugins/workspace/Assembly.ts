@@ -24,7 +24,7 @@ import {
 } from "../session/peers/names.js";
 import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import type { Candidate, DomainName, Source } from "./Sources.js";
+import type { Candidate, Source } from "./Sources.js";
 
 export type AssemblyShape = "human" | "child" | "one-shot";
 
@@ -128,23 +128,22 @@ export function assemble(app: AssemblyDeps, request: AssemblyRequest & { cwd: st
         continue;
       }
 
-      const available = availabilityOf(candidate);
-      if (available.requires !== undefined && !app.has(available.requires)) {
-        report.push({ name: candidate.name, why: "missing-domain", domain: available.requires });
+      if (candidate.requires !== undefined && !app.has(candidate.requires)) {
+        report.push({ name: candidate.name, why: "missing-domain", domain: candidate.requires });
         continue;
       }
-      if (available.requiresImageModels === true && !hasImageModels) {
+      if (candidate.requiresImageModels === true && !hasImageModels) {
         report.push({ name: candidate.name, why: "image-models-missing" });
         continue;
       }
       if (
-        available.requiresModelInput !== undefined &&
-        !request.model.input.includes(available.requiresModelInput)
+        candidate.requiresModelInput !== undefined &&
+        !request.model.input.includes(candidate.requiresModelInput)
       ) {
         report.push({
           name: candidate.name,
           why: "model-input",
-          needs: available.requiresModelInput,
+          needs: candidate.requiresModelInput,
         });
         continue;
       }
@@ -210,30 +209,4 @@ function reasonOf(rejection: Rejection, t: Translator): string {
     case "excluded":
       return t("不提供给「{by}」那种组装", { by: rejection.by });
   }
-}
-
-function availabilityOf(candidate: Candidate): {
-  requires?: DomainName;
-  requiresModelInput?: "image" | "file";
-  requiresImageModels?: boolean;
-} {
-  if (typeof candidate.tool === "function") {
-    return {
-      ...(candidate.requires === undefined ? {} : { requires: candidate.requires }),
-      ...(candidate.requiresModelInput === undefined
-        ? {}
-        : { requiresModelInput: candidate.requiresModelInput }),
-      ...(candidate.requiresImageModels === undefined
-        ? {}
-        : { requiresImageModels: candidate.requiresImageModels }),
-    };
-  }
-  const tool = candidate.tool as Tool & { readonly requiresImageModels?: boolean };
-  return {
-    requires: (candidate.requires ?? candidate.tool.requires) as DomainName | undefined,
-    requiresModelInput: candidate.requiresModelInput ?? candidate.tool.requiresModelInput,
-    ...((candidate.requiresImageModels ?? tool.requiresImageModels)
-      ? { requiresImageModels: true }
-      : {}),
-  };
 }

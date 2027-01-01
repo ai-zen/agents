@@ -169,7 +169,7 @@ async function testbed(): Promise<{
   app.sources.register({
     id: "scan-guard-test-exec",
     async discover(): Promise<void> {},
-    candidates: () => [{ name: "exec", dimension: "tools" as const, tool: fakeExec(recorder) }],
+    candidates: () => [{ name: "exec", dimension: "tools" as const }],
     instantiate: ({ names }) => (names.includes("exec") ? [fakeExec(recorder)] : []),
   });
 

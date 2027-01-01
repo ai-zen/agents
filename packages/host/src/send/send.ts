@@ -1,5 +1,5 @@
 import type { SessionView } from "@ai-zen/agents-sdk";
-import { describe } from "../failure.js";
+import { describe, localHostProblemOf, refused } from "../failure.js";
 import { pathsFor, translatorFor } from "@ai-zen/agents-sdk";
 import { connectHost, isTRPCClientError, localHostOf } from "@ai-zen/agents-sdk/server-client";
 
@@ -28,18 +28,21 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
 
   const found = localHostOf(paths);
   if (!found.ok) {
-    if (found.problem === "unreadable") {
-      return refused(`Cannot read the discovery file ${paths.hostFile}: ${describe(found.cause)}`);
-    }
-    if (found.problem === "missing") {
-      return refused(`Cannot reach a host: no discovery file at ${paths.hostFile}`);
-    }
-    if (found.problem === "dead") {
-      return refused(
-        `Cannot reach the host at ${found.info.url}: process ${String(found.info.pid)} is not running (${paths.hostFile})`,
+    const problem = localHostProblemOf(found);
+    if (problem.kind === "unreadable") {
+      return refused<SendOutcome>(
+        `Cannot read the discovery file ${paths.hostFile}: ${problem.why}`,
       );
     }
-    return refused(`Cannot present a host token: "${paths.tokenFile}" holds none`);
+    if (problem.kind === "missing") {
+      return refused<SendOutcome>(`Cannot reach a host: no discovery file at ${paths.hostFile}`);
+    }
+    if (problem.kind === "dead") {
+      return refused<SendOutcome>(
+        `Cannot reach the host at ${problem.url}: process ${String(problem.pid)} is not running (${paths.hostFile})`,
+      );
+    }
+    return refused<SendOutcome>(`Cannot present a host token: "${paths.tokenFile}" holds none`);
   }
   const url = found.info.url;
   const token = found.token;
@@ -48,29 +51,31 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
   try {
     connected = await connectHost(url, { token, t: translatorFor("en") });
   } catch (cause) {
-    return refused(`Cannot connect to the host at ${url}: ${describe(cause)}`);
+    return refused<SendOutcome>(`Cannot connect to the host at ${url}: ${describe(cause)}`);
   }
   try {
     let sessions: readonly SessionView[];
     try {
       ({ sessions } = await connected.client.session.list.query({}));
     } catch (cause) {
-      return refused(`Cannot read the sessions of the host at ${url}: ${describe(cause)}`);
+      return refused<SendOutcome>(
+        `Cannot read the sessions of the host at ${url}: ${describe(cause)}`,
+      );
     }
 
     const pick = pickSession(sessions, options.session);
     if (pick === undefined) {
-      return refused(
+      return refused<SendOutcome>(
         `Cannot find the session "${options.session}": the host at ${url} has no session with that id or name`,
       );
     }
     if (pick.kind === "shared") {
-      return refused(
+      return refused<SendOutcome>(
         `Cannot tell which session "${options.session}" is meant: ${String(pick.session_ids.length)} sessions share that name (${pick.session_ids.join(", ")})`,
       );
     }
     if (!pick.view.alive) {
-      return refused(
+      return refused<SendOutcome>(
         `Cannot deliver to session "${pick.view.id}": no agent is running it, wake it first`,
       );
     }
@@ -87,7 +92,7 @@ export async function sendToSession(options: SendOptions): Promise<SendOutcome> 
       });
       return { ok: true, session_id: receipt.session_id, message_id: receipt.message_id };
     } catch (cause) {
-      return refused(pushSentenceOf(cause, pick.view.id));
+      return refused<SendOutcome>(pushSentenceOf(cause, pick.view.id));
     }
   } finally {
     await connected.socket.close();
@@ -124,8 +129,4 @@ function hostCodeOf(data: unknown): string | undefined {
   if (typeof data !== "object" || data === null) return undefined;
   const code = (data as { hostCode?: unknown }).hostCode;
   return typeof code === "string" ? code : undefined;
-}
-
-function refused(sentence: string): SendOutcome {
-  return { ok: false, sentence };
 }

@@ -2,17 +2,16 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { StringDecoder } from "node:string_decoder";
 
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
 import { describe } from "../../app/document.js";
 import type { ToolDeps } from "./BuiltinSource.js";
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 
 type LineEnding = "LF" | "CRLF" | "mixed";
 
 interface ScanResult {
-
   readonly lines: number;
 
   readonly chars: number;
@@ -25,7 +24,7 @@ interface ScanResult {
   readonly colCountMap: Record<string, number>;
 }
 
-export class InspectFileTool implements Tool {
+export class InspectFileTool extends ArgsTool {
   readonly name = "inspect_file";
   readonly description =
     "Report a file's structure without reading its content: line count, character count, the " +
@@ -47,11 +46,11 @@ export class InspectFileTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly deps: ToolDeps) {}
+  constructor(private readonly deps: ToolDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const path = stringArg(args, "path");
     if (path === undefined) return 'inspect_file expects "path" to be a string';
 
@@ -124,7 +123,6 @@ async function scan(filePath: string, with_col_count_map: boolean): Promise<Scan
   };
 
   const processText = (text: string): void => {
-
     for (let index = 0; index < text.length; index += 1) {
       const char = text[index];
       sawAnyChar = true;

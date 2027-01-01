@@ -5,7 +5,6 @@ import type { App } from "../../app/App.js";
 import { describe } from "../../app/document.js";
 import type { EndpointRow } from "../models/records.js";
 import { assetSectionOf } from "../asset/records.js";
-import type { DomainName } from "../workspace/Sources.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import { withElicitationSession } from "./McpElicitation.js";
 import type { McpConnections, McpServerManifest } from "./McpConnections.js";
@@ -175,8 +174,6 @@ function loadParameters(servers: readonly McpConnectable[]): AgentNS.ToolParamet
 }
 
 export class CallMcpTool extends ConnectedMcpTool {
-  readonly requires: DomainName = "assets";
-
   readonly name = CALL_MCP_TOOL;
   readonly description =
     "Call a tool exposed by a connected MCP server. " +
@@ -249,8 +246,6 @@ export class CallMcpTool extends ConnectedMcpTool {
 }
 
 export class GetMcpTaskResultTool extends ConnectedMcpTool {
-  readonly requires: DomainName = "assets";
-
   readonly name = GET_MCP_TASK_RESULT_TOOL;
   readonly description =
     "Get the result of an MCP task by task id. The result is handed back as it is (text and " +
@@ -350,8 +345,6 @@ async function outcomeToContent(
 }
 
 export class ReadMcpResourceTool extends ConnectedMcpTool {
-  readonly requires: DomainName = "assets";
-
   readonly name = READ_MCP_RESOURCE_TOOL;
   readonly description =
     "Read a resource (document, data, image, or a skill's SKILL.md and its files) from a connected MCP server. Text is returned as-is; an image is stored as an asset of this machine and reaches the model as a file_id block when the endpoint supports the Files API (uploaded once, when the asset is stored) or inlined as base64 otherwise; other media is inlined as base64, and nothing is dropped.";

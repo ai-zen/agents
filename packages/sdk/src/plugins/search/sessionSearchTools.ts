@@ -1,7 +1,7 @@
 import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import { numberArg, objectArg, stringArg } from "../builtin-tools/args.js";
+import { ArgsTool, numberArg, stringArg } from "../builtin-tools/args.js";
 import { guardOutput, headTailPreview, type GuardDumpFile } from "../builtin-tools/outputGuard.js";
 import type { MessageRow } from "../../store/Store.js";
 import { FIND_SESSION_CONTENT_TOOL, READ_SESSION_CONTENT_TOOL } from "./names.js";
@@ -100,7 +100,7 @@ async function guardedResult(
   return guarded;
 }
 
-class FindSessionContentTool implements Tool {
+class FindSessionContentTool extends ArgsTool {
   readonly name = FIND_SESSION_CONTENT_TOOL;
   readonly description = [
     "Search the text of stored session messages — including the archived sessions an earlier",
@@ -143,12 +143,14 @@ class FindSessionContentTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly app: SessionSearchDeps) {}
+  constructor(private readonly app: SessionSearchDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
-
+  protected async run(
+    args: Record<string, unknown>,
+    ctx: ToolCallContext,
+  ): Promise<AgentNS.ToolResult> {
     const query = stringArg(args, "query");
     if (query === undefined || query.trim() === "") {
       return 'find_session_content expects "query" to be a non-empty string';
@@ -233,7 +235,7 @@ class FindSessionContentTool implements Tool {
   }
 }
 
-class ReadSessionContentTool implements Tool {
+class ReadSessionContentTool extends ArgsTool {
   readonly name = READ_SESSION_CONTENT_TOOL;
   readonly description = [
     "Read one stored message of a session by its session id and message id, together with a",
@@ -268,12 +270,14 @@ class ReadSessionContentTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly app: SessionSearchDeps) {}
+  constructor(private readonly app: SessionSearchDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
-
+  protected async run(
+    args: Record<string, unknown>,
+    ctx: ToolCallContext,
+  ): Promise<AgentNS.ToolResult> {
     const session_id = stringArg(args, "session_id");
     if (session_id === undefined || session_id === "") {
       return 'read_session_content expects "session_id" to be a non-empty string';

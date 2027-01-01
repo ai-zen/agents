@@ -1,13 +1,12 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename, extname } from "node:path";
 
-import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { AgentNS, ToolCallContext } from "@ai-zen/agents-core";
 
 import { assetSectionOf } from "../asset/records.js";
-import type { DomainName } from "../workspace/Sources.js";
 
 import type { ToolDeps } from "./BuiltinSource.js";
-import { objectArg, stringArg } from "./args.js";
+import { ArgsTool, stringArg } from "./args.js";
 import { resolveIn } from "./resolve.js";
 import { describe } from "../../app/document.js";
 
@@ -19,7 +18,7 @@ const MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
   ".webp": "image/webp",
 };
 
-export class ViewImageTool implements Tool {
+export class ViewImageTool extends ArgsTool {
   readonly name = "view_image";
   readonly description =
     "View a local image and analyze it: read text in it, describe its content or read a chart. " +
@@ -39,18 +38,14 @@ export class ViewImageTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requiresModelInput = "image";
+  constructor(private readonly deps: ToolDeps) {
+    super();
+  }
 
-  readonly requires: DomainName = "assets";
-
-  constructor(private readonly deps: ToolDeps) {}
-
-  async call(
-    input: unknown,
+  protected async run(
+    args: Record<string, unknown>,
     ctx: ToolCallContext,
   ): Promise<string | readonly AgentNS.ContentBlock[]> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
     const target = stringArg(args, "path_or_url")?.trim();
     if (target === undefined || target === "") {
       return "view_image requires the path_or_url parameter (a local image path)";

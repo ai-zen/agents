@@ -1,12 +1,11 @@
-import type { Tool, ToolCallContext } from "@ai-zen/agents-core";
+import type { ToolCallContext } from "@ai-zen/agents-core";
 
-import type { DomainName } from "../workspace/Sources.js";
-import { objectArg, positiveArg, stringArg } from "../builtin-tools/args.js";
+import { ArgsTool, positiveArg, stringArg } from "../builtin-tools/args.js";
 import { resolveIn } from "../builtin-tools/resolve.js";
 import type { AsyncTasks } from "./AsyncTasks.js";
 import { ASYNC_EXEC_TOOL } from "./names.js";
 
-export class AsyncExecTool implements Tool {
+export class AsyncExecTool extends ArgsTool {
   readonly name = ASYNC_EXEC_TOOL;
   readonly description =
     "Run a shell command in the background and return immediately: the result arrives later as a " +
@@ -35,13 +34,11 @@ export class AsyncExecTool implements Tool {
     additionalProperties: false,
   };
 
-  readonly requires: DomainName = "asyncTasks";
+  constructor(private readonly tasks: AsyncTasks) {
+    super();
+  }
 
-  constructor(private readonly tasks: AsyncTasks) {}
-
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const command = stringArg(args, "command");
     if (command === undefined) return `${ASYNC_EXEC_TOOL} expects "command" to be a string`;
 

@@ -1,8 +1,7 @@
-import type { ModelDeclaration, Tool } from "@ai-zen/agents-core";
+import type { Tool } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
-import type { Permissions } from "../agents/Permissions.js";
-import type { Candidates, Source } from "../workspace/Sources.js";
+import type { Candidates, InstantiateContext, Source } from "../workspace/Sources.js";
 import type { McpConnectable } from "./records.js";
 import {
   CALL_MCP_TOOL,
@@ -83,23 +82,16 @@ class McpSource implements Source {
       ...available.map((server) => ({
         name: server.id,
         dimension: "mcps" as const,
-        tool: () => new LoadMcpTool(this.app, [server]),
       })),
       ...TOOL_SPECS.map((spec) => ({
         name: spec.name,
         dimension: "tools" as const,
-        tool: () => spec.create(this.app, [], []),
         ...(spec.requires === undefined ? {} : { requires: spec.requires }),
       })),
     ];
   }
 
-  instantiate(ctx: {
-    cwd: string;
-    model: ModelDeclaration;
-    allowed: Permissions;
-    names: readonly string[];
-  }): readonly Tool[] {
+  instantiate(ctx: InstantiateContext): readonly Tool[] {
     const allowedMcps = this.listIn(ctx.cwd).filter((server) => ctx.names.includes(server.id));
     const allowedIds = allowedMcps.map((server) => server.id);
     const tools: Tool[] = [];

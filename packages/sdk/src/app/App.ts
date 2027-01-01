@@ -101,49 +101,34 @@ export interface AppDeps {
   readonly without?: readonly string[];
 }
 
+type ServiceFields = { [K in ServiceName]?: ServiceMap[K] };
+
+export interface AppCore extends ServiceFields {}
+
+const INTERNAL_FIELDS: ReadonlySet<string> = new Set([
+  "paths",
+  "clock",
+  "ids",
+  "log",
+  "fetch",
+  "versions",
+  "launcher",
+  "seed",
+  "translator",
+  "events",
+  "pipelines",
+  "routes",
+  "sources",
+  "rows",
+  "registeredPlugins",
+  "installedPlugins",
+  "started",
+  "scopes",
+  "stopping",
+  "appLock",
+]);
+
 export class AppCore {
-  store?: ServiceMap["store"];
-
-  blobs?: ServiceMap["blobs"];
-
-  assets?: ServiceMap["assets"];
-
-  settings?: ServiceMap["settings"];
-
-  agents?: ServiceMap["agents"];
-
-  forms?: ServiceMap["forms"];
-
-  models?: ServiceMap["models"];
-
-  notices?: ServiceMap["notices"];
-
-  schedules?: ServiceMap["schedules"];
-
-  sessions?: ServiceMap["sessions"];
-
-  workspaces?: ServiceMap["workspaces"];
-
-  credentials?: ServiceMap["credentials"];
-
-  search?: ServiceMap["search"];
-
-  handoff?: ServiceMap["handoff"];
-
-  guard?: ServiceMap["guard"];
-
-  mcp?: ServiceMap["mcp"];
-
-  upgrades?: ServiceMap["upgrades"];
-
-  acp?: ServiceMap["acp"];
-
-  trpc?: ServiceMap["trpc"];
-
-  asyncTasks?: ServiceMap["asyncTasks"];
-
-  userPlugins?: ServiceMap["userPlugins"];
-
   readonly paths: Paths;
 
   readonly clock: Clock;
@@ -233,8 +218,7 @@ export class AppCore {
     const scope = new RegistrationScope();
     this.scopes.push(scope);
 
-    const fields = this as unknown as Record<string, unknown>;
-    const before = { ...fields };
+    const before = this.pluginFields();
     // 装到一半抛了：路由表也要截回去。
     const routes = this.routes.length;
     const known = new Set(this.installedPlugins.keys());
@@ -266,27 +250,51 @@ export class AppCore {
         );
       }
       scope.rollback();
-      for (const key of Object.keys(fields)) {
-        if (!(key in before)) delete fields[key];
-      }
-      Object.assign(fields, before);
+      this.restoreFields(before);
       throw cause;
     } finally {
       this.scopes.pop();
     }
-    const changed = [...new Set([...Object.keys(before), ...Object.keys(fields)])].filter(
-      (key) => !(key in before) || !(key in fields) || before[key] !== fields[key],
-    );
+    const changed = this.changedFields(before);
     this.installedPlugins.set(plugin.id, {
       plugin,
       undo: () => {
         scope.rollback();
+        const fields = this as unknown as Record<string, unknown>;
         for (const key of changed) {
           if (key in before) fields[key] = before[key];
           else delete fields[key];
         }
       },
     });
+  }
+
+  private pluginFields(): Record<string, unknown> {
+    const fields = this as unknown as Record<string, unknown>;
+    const snapshot: Record<string, unknown> = {};
+    for (const key of Object.keys(fields)) {
+      if (!INTERNAL_FIELDS.has(key)) snapshot[key] = fields[key];
+    }
+    return snapshot;
+  }
+
+  private changedFields(before: Record<string, unknown>): string[] {
+    const fields = this as unknown as Record<string, unknown>;
+    const keys = new Set([
+      ...Object.keys(before),
+      ...Object.keys(fields).filter((key) => !INTERNAL_FIELDS.has(key)),
+    ]);
+    return [...keys].filter(
+      (key) => !(key in before) || !(key in fields) || before[key] !== fields[key],
+    );
+  }
+
+  private restoreFields(before: Record<string, unknown>): void {
+    const fields = this as unknown as Record<string, unknown>;
+    for (const key of Object.keys(fields)) {
+      if (!INTERNAL_FIELDS.has(key) && !(key in before)) delete fields[key];
+    }
+    for (const [key, value] of Object.entries(before)) fields[key] = value;
   }
 
   installed(): string[] {
@@ -414,20 +422,27 @@ export class AppCore {
         await this.install(next);
       }
 
-      const retry = waiting.splice(0);
-      for (const one of retry) {
-        if (!this.needsReady(one)) {
-          waiting.push(one);
-          continue;
-        }
-        await this.install(one);
-      }
-      if (next === undefined && waiting.length === retry.length) {
+      const progressed = await this.drainWaiting(waiting);
+      if (next === undefined && !progressed) {
         const stuck = waiting[0];
         if (stuck === undefined) return;
         throw this.unmetNeedsError(stuck);
       }
     }
+  }
+
+  private async drainWaiting(waiting: Plugin[]): Promise<boolean> {
+    const retry = waiting.splice(0);
+    let installed = 0;
+    for (const one of retry) {
+      if (!this.needsReady(one)) {
+        waiting.push(one);
+        continue;
+      }
+      await this.install(one);
+      installed += 1;
+    }
+    return installed > 0;
   }
 
   private needsReady(plugin: Plugin): boolean {

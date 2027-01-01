@@ -1,38 +1,8 @@
 import { z } from "zod";
 
-import { dimensionSchema } from "../../agents/Permissions.js";
 import { workspaceRowSchema } from "../../workspace/records.js";
-import { REREAD_STAGES } from "../../workspace/reload.js";
+import { workspaceReloadReportSchema } from "../../workspace/reload.js";
 import { hostProcedure, type HostRoutes } from "../t.js";
-
-const dimensionCounts = z.record(z.enum(dimensionSchema.options), z.number());
-
-const workspaceReloadOutput = z.object({
-  workspace_id: z.string(),
-
-  cwd: z.string(),
-
-  live: z.boolean(),
-
-  reread: z.object({ models: z.boolean(), agents: z.boolean() }),
-
-  errors: z.array(z.object({ stage: z.enum(REREAD_STAGES), reason: z.string() })),
-
-  sources: z.array(
-    z.object({
-      id: z.string(),
-      counts: dimensionCounts,
-
-      failed: z.boolean(),
-    }),
-  ),
-
-  available: dimensionCounts,
-
-  not_refreshed: z.array(
-    z.object({ workspace_id: z.string(), cwd: z.string(), live: z.boolean() }),
-  ),
-});
 
 export const workspaceRoutes = {
   "workspace.list": hostProcedure
@@ -77,16 +47,10 @@ export const workspaceRoutes = {
         tool_change: z.enum(["refresh", "hint"]).optional(),
       }),
     )
-    .output(workspaceReloadOutput)
-    .mutation(async ({ input, ctx }) => {
-      const report = await ctx.app.workspaces.reload(input.workspace_id, {
+    .output(workspaceReloadReportSchema)
+    .mutation(({ input, ctx }) =>
+      ctx.app.workspaces.reload(input.workspace_id, {
         ...(input.tool_change === undefined ? {} : { tool_change: input.tool_change }),
-      });
-      return {
-        ...report,
-        errors: [...report.errors],
-        sources: [...report.sources],
-        not_refreshed: [...report.not_refreshed],
-      };
-    }),
+      }),
+    ),
 } as const satisfies HostRoutes;

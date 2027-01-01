@@ -1,4 +1,14 @@
 export { startRelay, type Relay, type RelayOptions } from "./Relay.js";
+export {
+  UsageError,
+  hostAddressOf,
+  portNumberOf,
+  refuseHostAfterPublic,
+  refusePublicAfterHost,
+  waitForSignal,
+  writeStderr,
+} from "./cliSupport.js";
+export { heartbeatOf, type Heartbeat } from "./heartbeat.js";
 export { Online, type HostSlot, type PendingAttach, type Retired } from "./Online.js";
 export {
   ATTACH_PATH,

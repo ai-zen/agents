@@ -138,8 +138,7 @@ function librarySource(): Source {
   return {
     id: "tools-frozen-library",
     async discover(): Promise<void> {},
-    candidates: () =>
-      library.map((one) => ({ name: one.name, dimension: "tools" as const, tool: one })),
+    candidates: () => library.map((one) => ({ name: one.name, dimension: "tools" as const })),
     instantiate: ({ names }) => library.filter((one) => names.includes(one.name)),
   };
 }

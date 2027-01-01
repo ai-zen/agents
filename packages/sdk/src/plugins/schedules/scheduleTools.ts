@@ -2,7 +2,7 @@ import type { AgentNS, Tool, ToolCallContext } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import { HostError } from "../../app/errors.js";
-import { objectArg, stringArg } from "../builtin-tools/args.js";
+import { ArgsTool, stringArg } from "../builtin-tools/args.js";
 import {
   SCHEDULE_CREATE_TOOL,
   SCHEDULE_DELETE_TOOL,
@@ -115,7 +115,7 @@ function rejection(cause: unknown): string {
   });
 }
 
-class ScheduleCreateTool implements Tool {
+class ScheduleCreateTool extends ArgsTool {
   readonly name = SCHEDULE_CREATE_TOOL;
   readonly description = [
     "Schedule a message to be delivered at a future time, either back into this session (a",
@@ -178,12 +178,12 @@ class ScheduleCreateTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly app: ScheduleToolsDeps) {}
+  constructor(private readonly app: ScheduleToolsDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const caller = callerOf(ctx, SCHEDULE_CREATE_TOOL);
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
     const message = stringArg(args, "message");
     if (message === undefined) return `${SCHEDULE_CREATE_TOOL} expects "message" to be a string`;
 
@@ -258,7 +258,7 @@ class ScheduleListTool implements Tool {
   }
 }
 
-class ScheduleUpdateTool implements Tool {
+class ScheduleUpdateTool extends ArgsTool {
   readonly name = SCHEDULE_UPDATE_TOOL;
   readonly description = [
     "Update one of this session's own schedules: its message, rule (at, every or cron), missed",
@@ -318,12 +318,12 @@ class ScheduleUpdateTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly app: ScheduleToolsDeps) {}
+  constructor(private readonly app: ScheduleToolsDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const caller = callerOf(ctx, SCHEDULE_UPDATE_TOOL);
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
     const schedule_id = stringArg(args, "schedule_id");
     if (schedule_id === undefined || schedule_id === "") {
       return `${SCHEDULE_UPDATE_TOOL} expects "schedule_id" to be a non-empty string`;
@@ -398,7 +398,7 @@ class ScheduleUpdateTool implements Tool {
   }
 }
 
-class ScheduleDeleteTool implements Tool {
+class ScheduleDeleteTool extends ArgsTool {
   readonly name = SCHEDULE_DELETE_TOOL;
   readonly description = [
     "Delete one of this session's own schedules by id. A schedule created by another session",
@@ -416,12 +416,12 @@ class ScheduleDeleteTool implements Tool {
     additionalProperties: false,
   };
 
-  constructor(private readonly app: ScheduleToolsDeps) {}
+  constructor(private readonly app: ScheduleToolsDeps) {
+    super();
+  }
 
-  async call(input: unknown, ctx: ToolCallContext): Promise<string> {
+  protected async run(args: Record<string, unknown>, ctx: ToolCallContext): Promise<string> {
     const caller = callerOf(ctx, SCHEDULE_DELETE_TOOL);
-    const args = objectArg(input);
-    if (typeof args === "string") return args;
     const schedule_id = stringArg(args, "schedule_id");
     if (schedule_id === undefined || schedule_id === "") {
       return `${SCHEDULE_DELETE_TOOL} expects "schedule_id" to be a non-empty string`;

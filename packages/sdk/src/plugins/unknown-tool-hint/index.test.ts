@@ -34,7 +34,7 @@ const CATALOG = {
   ],
 };
 
-const SNAPSHOT = new URL("./tool-definitions.json", import.meta.url);
+const SNAPSHOT = new URL("../../../test/fixtures/tool-definitions.json", import.meta.url);
 
 const beds: McpTestbed[] = [];
 
