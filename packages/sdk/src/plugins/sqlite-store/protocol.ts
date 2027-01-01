@@ -1,17 +1,20 @@
 import type { ArchivedDatabase } from "../../store/archived.js";
 
-export interface WireError {
+export const ERROR_EXTRA_KEYS = [
+  "code",
+  "category",
+  "details",
+  "issues",
+  "errno",
+  "errcode",
+  "errstr",
+] as const;
+
+export type WireError = {
   readonly name: string;
   readonly message: string;
   readonly stack?: string;
-  readonly code?: string;
-  readonly category?: string;
-  readonly details?: unknown;
-  readonly issues?: unknown;
-  readonly errno?: unknown;
-  readonly errcode?: unknown;
-  readonly errstr?: unknown;
-}
+} & { readonly [K in (typeof ERROR_EXTRA_KEYS)[number]]?: unknown };
 
 export interface WorkerRequest {
   readonly id: number;

@@ -110,10 +110,7 @@ export class AsyncTasks {
     readonly content: string;
   }): Promise<void> {
     const { session_id, label, content } = input;
-    const live = this.app.sessions.get(session_id);
-
-    const session =
-      live === undefined ? undefined : await this.app.sessions.liveIfAssembled(session_id, live);
+    const session = await this.app.sessions.liveOf(session_id);
     if (session === undefined) {
       this.app.log.warn(
         this.app.translator.t(

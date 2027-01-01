@@ -1,6 +1,6 @@
 import type { AgentNS } from "@ai-zen/agents-core";
 
-import { blocksOf } from "./updates.js";
+import { textOfContent } from "./text.js";
 
 export const EXCERPT_CHARS = 300;
 
@@ -26,9 +26,6 @@ export function lastAssistantAnswer(
 }
 
 function plainTextOf(content: AgentNS.MessageContent | undefined): string | undefined {
-  const text = blocksOf(content)
-    .filter((block): block is AgentNS.TextContentSection => block.type === "text")
-    .map((block) => block.text)
-    .join("\n");
+  const text = textOfContent(content, "\n");
   return text.trim() === "" ? undefined : text;
 }

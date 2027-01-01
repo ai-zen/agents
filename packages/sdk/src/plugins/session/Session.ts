@@ -1,5 +1,3 @@
-import { resolve } from "node:path";
-
 import {
   Agent,
   AgentError,
@@ -21,6 +19,7 @@ import type {
 } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
+import { describe } from "../../app/document.js";
 import { logIfSlow } from "../../app/ports.js";
 import type { Translator } from "../../app/translator/index.js";
 import { assetIdsOf } from "../asset/Assets.js";
@@ -240,25 +239,21 @@ export class Session {
   private enqueueLedger(what: string, work: () => Promise<void>): void {
     const run = this.ledgerChain.then(work);
     this.ledgerChain = run.catch((cause: unknown) => {
-      this.app.log.error(`${what}: ${cause instanceof Error ? cause.message : String(cause)}`);
+      this.app.log.error(`${what}: ${describe(cause)}`);
     });
   }
 
   private notifyRuntime(): void {
     void this.app.sessions.noteRuntime(this.id).catch((cause: unknown) => {
       this.app.log.error(
-        `Cannot announce the runtime state of session "${this.id}": ${
-          cause instanceof Error ? cause.message : String(cause)
-        }`,
+        `Cannot announce the runtime state of session "${this.id}": ${describe(cause)}`,
       );
     });
   }
 
   private touchAndNote(): void {
     void this.app.sessions.touch(this.id).catch((cause: unknown) => {
-      this.app.log.error(
-        `Cannot touch session "${this.id}": ${cause instanceof Error ? cause.message : String(cause)}`,
-      );
+      this.app.log.error(`Cannot touch session "${this.id}": ${describe(cause)}`);
     });
     this.notifyRuntime();
   }
@@ -274,30 +269,91 @@ export class Session {
       },
     });
 
-    this.agent.on("inbox-taken", ({ entries }) => {
-      this.enqueueLedger(
-        `Cannot drop the taken inbox rows of session "${this.id}" from the ledger`,
-        async () => {
-          for (const entry of entries) {
-            if (entry.content === undefined) continue;
-            if (entry.message_id === undefined) continue;
+    const agent = this.agent;
+    const ledger = this.attachLedger();
+    const activity = this.attachActivity();
+    const lifecycle = this.attachLifecycle();
+    const telemetry = this.attachTelemetry();
 
-            if ((await this.store.sessionMessages.get(entry.message_id)) === undefined) continue;
-            await this.store.sessionInbox.delete(entry.message_id);
-          }
-        },
-      );
-
-      this.notifyRuntime();
+    agent.on("inbox-taken", ({ entries }) => {
+      ledger.inboxTaken(entries);
+      lifecycle.notifyRuntime();
+      activity.active();
+      telemetry.inboxChanged();
+    });
+    agent.on("inbox-added", () => {
+      lifecycle.notifyRuntime();
+      activity.active();
+      telemetry.inboxChanged();
+    });
+    agent.on("inbox-cleared", () => {
+      lifecycle.notifyRuntime();
+      telemetry.inboxChanged();
     });
 
-    this.agent.on("inbox-added", () => {
-      this.notifyRuntime();
+    agent.on("message-added", ({ message }) => {
+      ledger.toolAdded(message);
+      activity.active();
+      telemetry.messageCreated(message);
     });
-    this.agent.on("inbox-cleared", () => {
-      this.notifyRuntime();
+    agent.on("message-changed", ({ message }) => {
+      ledger.messageChanged(message);
+      telemetry.messageChanged(message);
+    });
+    agent.on("message-removed", ({ message }) => {
+      ledger.messageRemoved(message);
+      telemetry.messageRemoved(message);
     });
 
+    agent.on("working", () => {
+      activity.active();
+      lifecycle.touchAndNote();
+      telemetry.agentState("working");
+    });
+    agent.on("pending", () => {
+      activity.active();
+      lifecycle.notifyRuntime();
+      telemetry.agentState("pending");
+    });
+    agent.on("idle", () => {
+      activity.active();
+      lifecycle.touchAndNote();
+      telemetry.agentState("idle");
+    });
+
+    agent.on("inbox-input-paused", () => {
+      lifecycle.notifyRuntime();
+      telemetry.paused("input");
+    });
+    agent.on("inbox-input-resumed", () => {
+      lifecycle.notifyRuntime();
+      telemetry.paused("input");
+    });
+    agent.on("inbox-output-paused", () => {
+      lifecycle.notifyRuntime();
+      telemetry.paused("output");
+    });
+    agent.on("inbox-output-resumed", () => {
+      lifecycle.notifyRuntime();
+      telemetry.paused("output");
+    });
+
+    agent.on("outer-loop-start", () => lifecycle.loopStart());
+    agent.on("failed", ({ error, answer }) => {
+      lifecycle.failed(error);
+      telemetry.agentFailed(error, answer);
+    });
+    agent.on("outer-loop-end", () => lifecycle.loopEnd());
+
+    agent.on("stop", () => lifecycle.buried());
+    agent.on("kill", () => lifecycle.buried());
+
+    agent.on("start", () => telemetry.agentCreated());
+    agent.on("delta", ({ answer }) => telemetry.messageDelta(answer));
+    agent.on("denied", ({ hook, reason }) => telemetry.requestBlocked(hook, reason));
+  }
+
+  private attachLedger() {
     const claim = (message: AgentNS.Message): void => {
       if (!landsInLedger(message)) return;
       if (this.app.sessions.suppressesPersist(this.id)) return;
@@ -323,105 +379,101 @@ export class Session {
       );
     };
 
-    // 工具结果一进历史就落账：等它跑完才落的话，中途插进来的用户消息会排到它前面，重载后 tool_calls 后面就跟不上结果了
-    this.agent.on("message-added", ({ message }) => {
-      if (message.role === AgentNS.Role.Tool || message.role === AgentNS.Role.Function) {
-        claim(message);
-      }
-    });
+    return {
+      inboxTaken: (entries: readonly AgentNS.InboxEntry[]): void => {
+        this.enqueueLedger(
+          `Cannot drop the taken inbox rows of session "${this.id}" from the ledger`,
+          async () => {
+            for (const entry of entries) {
+              if (entry.content === undefined) continue;
+              if (entry.message_id === undefined) continue;
 
-    this.agent.on("message-changed", ({ message }) => {
-      if (this.app.sessions.suppressesPersist(this.id)) return;
-      this.enqueueLedger(
-        `Cannot rewrite message "${message.id}" of session "${this.id}" in the ledger`,
-        async () => {
-          const landing = await this.store.sessionMessages.get(message.id);
-          if (landing === undefined && !landsInLedger(message)) return;
-          await this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, landing));
-        },
-      );
-    });
-
-    this.agent.on("message-removed", ({ message }) => {
-      this.enqueueLedger(
-        `Cannot delete message "${message.id}" of session "${this.id}" from the ledger`,
-        async () => {
-          const at = await this.orderOf(message.id);
-          if (at === undefined) return;
-          await this.store.sessionMessages.delete(message.id);
-          this.noteRemoval(message.id, at);
-        },
-      );
-    });
-
-    const active = (): void => {
-      this.lastActiveAt = this.app.clock.now();
+              if ((await this.store.sessionMessages.get(entry.message_id)) === undefined) continue;
+              await this.store.sessionInbox.delete(entry.message_id);
+            }
+          },
+        );
+      },
+      // 工具结果一进历史就落账：等它跑完才落的话，中途插进来的用户消息会排到它前面，重载后 tool_calls 后面就跟不上结果了
+      toolAdded: (message: AgentNS.Message): void => {
+        if (message.role === AgentNS.Role.Tool || message.role === AgentNS.Role.Function) {
+          claim(message);
+        }
+      },
+      messageChanged: (message: AgentNS.Message): void => {
+        if (this.app.sessions.suppressesPersist(this.id)) return;
+        this.enqueueLedger(
+          `Cannot rewrite message "${message.id}" of session "${this.id}" in the ledger`,
+          async () => {
+            const landing = await this.store.sessionMessages.get(message.id);
+            if (landing === undefined && !landsInLedger(message)) return;
+            await this.store.sessionMessages.upsert(this.id, ledgerRowOf(message, landing));
+          },
+        );
+      },
+      messageRemoved: (message: AgentNS.Message): void => {
+        this.enqueueLedger(
+          `Cannot delete message "${message.id}" of session "${this.id}" from the ledger`,
+          async () => {
+            const at = await this.orderOf(message.id);
+            if (at === undefined) return;
+            await this.store.sessionMessages.delete(message.id);
+            this.noteRemoval(message.id, at);
+          },
+        );
+      },
     };
-    this.agent.on("working", active);
-    this.agent.on("pending", active);
-    this.agent.on("idle", active);
-    this.agent.on("message-added", active);
-    this.agent.on("inbox-added", active);
-    this.agent.on("inbox-taken", active);
+  }
 
-    this.agent.on("working", () => {
-      this.touchAndNote();
-    });
-    this.agent.on("pending", () => {
-      this.notifyRuntime();
-    });
-    this.agent.on("idle", () => {
-      this.touchAndNote();
-    });
-
-    this.agent.on("inbox-input-paused", () => {
-      this.notifyRuntime();
-    });
-    this.agent.on("inbox-input-resumed", () => {
-      this.notifyRuntime();
-    });
-    this.agent.on("inbox-output-paused", () => {
-      this.notifyRuntime();
-    });
-    this.agent.on("inbox-output-resumed", () => {
-      this.notifyRuntime();
-    });
-
-    this.agent.on("outer-loop-start", () => {
-      this.batchFailure = undefined;
-    });
-    this.agent.on("failed", ({ error }) => {
-      this.batchFailure = error;
-    });
-    this.agent.on("outer-loop-end", () => {
-      const failure = this.batchFailure;
-      this.batchFailure = undefined;
-      for (const listener of this.turnListeners) listener(failure);
-
-      if (failure === undefined) this.app.sessions.titleInBackground(this.id);
-    });
-
-    const buried = (): void => {
-      if (this.dead) return;
-      this.dead = true;
-
-      emitFact(this.app.events, { name: "session.agentRemoved", session_id: this.id });
-      for (const listener of this.closeListeners) listener();
-
-      this.notifyRuntime();
+  private attachActivity() {
+    return {
+      active: (): void => {
+        this.lastActiveAt = this.app.clock.now();
+      },
     };
-    this.agent.on("stop", buried);
-    this.agent.on("kill", buried);
+  }
 
-    this.agent.on("start", () => {
-      emitFact(this.app.events, { name: "session.agentCreated", session_id: this.id });
-    });
+  private attachLifecycle() {
+    return {
+      notifyRuntime: (): void => {
+        this.notifyRuntime();
+      },
+      touchAndNote: (): void => {
+        this.touchAndNote();
+      },
+      loopStart: (): void => {
+        this.batchFailure = undefined;
+      },
+      failed: (error: unknown): void => {
+        this.batchFailure = error;
+      },
+      loopEnd: (): void => {
+        const failure = this.batchFailure;
+        this.batchFailure = undefined;
+        for (const listener of this.turnListeners) listener(failure);
 
-    for (const state of AgentNS.AGENT_STATES) {
-      this.agent.on(state, () => {
-        emitFact(this.app.events, { name: "session.agentState", session_id: this.id, state });
+        if (failure === undefined) this.app.sessions.titleInBackground(this.id);
+      },
+      buried: (): void => {
+        if (this.dead) return;
+        this.dead = true;
+
+        emitFact(this.app.events, { name: "session.agentRemoved", session_id: this.id });
+        for (const listener of this.closeListeners) listener();
+
+        this.notifyRuntime();
+      },
+    };
+  }
+
+  private attachTelemetry() {
+    const noteInbox = (): void => {
+      emitFact(this.app.events, {
+        name: "session.inboxChanged",
+        session_id: this.id,
+        queued: this.agent.inboxSize,
       });
-    }
+    };
 
     const notePaused = (side: "input" | "output"): void => {
       emitFact(this.app.events, {
@@ -431,69 +483,64 @@ export class Session {
         paused: side === "input" ? this.agent.isInboxInputPaused : this.agent.isInboxOutputPaused,
       });
     };
-    this.agent.on("inbox-input-paused", () => notePaused("input"));
-    this.agent.on("inbox-input-resumed", () => notePaused("input"));
-    this.agent.on("inbox-output-paused", () => notePaused("output"));
-    this.agent.on("inbox-output-resumed", () => notePaused("output"));
 
-    this.agent.on("failed", ({ error, answer }) => {
-      emitFact(this.app.events, {
-        name: "session.agentFailed",
-        session_id: this.id,
-        message_id: answer?.id ?? null,
-        code: error instanceof AgentError ? error.code : null,
-        reason: error.message,
-      });
-    });
-    this.agent.on("message-added", ({ message }) => {
-      emitFact(this.app.events, {
-        name: "session.messageCreated",
-        session_id: this.id,
-        message_id: message.id,
-        role: message.role,
-      });
-    });
-
-    this.agent.on("message-changed", ({ message }) => {
-      emitFact(this.app.events, {
-        name: "session.messageChanged",
-        session_id: this.id,
-        message_id: message.id,
-        status: message.status,
-      });
-    });
-
-    this.agent.on("message-removed", ({ message }) => {
-      emitFact(this.app.events, {
-        name: "session.messageRemoved",
-        session_id: this.id,
-        message_id: message.id,
-      });
-    });
-
-    this.agent.on("delta", ({ answer }) => {
-      emitFact(this.app.events, {
-        name: "session.messageDelta",
-        session_id: this.id,
-        message_id: answer.id,
-      });
-    });
-
-    const noteInbox = (): void => {
-      emitFact(this.app.events, {
-        name: "session.inboxChanged",
-        session_id: this.id,
-        queued: this.agent.inboxSize,
-      });
+    return {
+      inboxChanged: noteInbox,
+      paused: notePaused,
+      agentCreated: (): void => {
+        emitFact(this.app.events, { name: "session.agentCreated", session_id: this.id });
+      },
+      agentState: (state: AgentNS.AgentState): void => {
+        emitFact(this.app.events, { name: "session.agentState", session_id: this.id, state });
+      },
+      agentFailed: (error: unknown, answer: AgentNS.Message | undefined): void => {
+        emitFact(this.app.events, {
+          name: "session.agentFailed",
+          session_id: this.id,
+          message_id: answer?.id ?? null,
+          code: error instanceof AgentError ? error.code : null,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+      },
+      messageCreated: (message: AgentNS.Message): void => {
+        emitFact(this.app.events, {
+          name: "session.messageCreated",
+          session_id: this.id,
+          message_id: message.id,
+          role: message.role,
+        });
+      },
+      messageChanged: (message: AgentNS.Message): void => {
+        emitFact(this.app.events, {
+          name: "session.messageChanged",
+          session_id: this.id,
+          message_id: message.id,
+          status: message.status,
+        });
+      },
+      messageRemoved: (message: AgentNS.Message): void => {
+        emitFact(this.app.events, {
+          name: "session.messageRemoved",
+          session_id: this.id,
+          message_id: message.id,
+        });
+      },
+      messageDelta: (answer: AgentNS.Message): void => {
+        emitFact(this.app.events, {
+          name: "session.messageDelta",
+          session_id: this.id,
+          message_id: answer.id,
+        });
+      },
+      requestBlocked: (hook: string, reason: string): void => {
+        if (hook !== "onInnerLoopStart") return;
+        emitFact(this.app.events, {
+          name: "session.requestBlocked",
+          session_id: this.id,
+          reason,
+        });
+      },
     };
-    this.agent.on("inbox-added", noteInbox);
-    this.agent.on("inbox-taken", noteInbox);
-    this.agent.on("inbox-cleared", noteInbox);
-
-    this.agent.on("denied", ({ hook, reason }) => {
-      if (hook !== "onInnerLoopStart") return;
-      emitFact(this.app.events, { name: "session.requestBlocked", session_id: this.id, reason });
-    });
   }
 
   async push(input: {

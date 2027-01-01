@@ -1,4 +1,11 @@
-import { AgentError, Model, type ChatRequest, type ModelDeclaration } from "@ai-zen/agents-core";
+import {
+  AgentError,
+  Model,
+  type ChatParams,
+  type ChatRequest,
+  type ModelDeclaration,
+  type ReasoningLevel,
+} from "@ai-zen/agents-core";
 
 import AsyncQueue from "@ai-zen/async-queue";
 import {
@@ -87,6 +94,28 @@ export abstract class EndpointModel extends Model<FetchEventSourceInit> {
   }
 
   protected abstract formatWire(request: IRRequest, stream?: boolean): Promise<unknown>;
+
+  protected abstract formatReasoningLevel(level: ReasoningLevel): Record<string, unknown>;
+
+  protected commonParams(
+    params: ChatParams | undefined,
+    names: {
+      readonly max: string;
+      readonly stop: string;
+      readonly maxFallback?: number;
+    },
+  ): Record<string, unknown> {
+    const wire: Record<string, unknown> = {};
+    const max = params?.max_output_tokens ?? names.maxFallback;
+    if (max !== undefined) wire[names.max] = max;
+    if (params === undefined) return wire;
+    if (params.reasoning_level !== undefined) {
+      Object.assign(wire, this.formatReasoningLevel(params.reasoning_level));
+    }
+    if (params.temperature !== undefined) wire.temperature = params.temperature;
+    if (params.stop !== undefined) wire[names.stop] = params.stop;
+    return wire;
+  }
 
   protected formatBody(request: ChatRequest): Promise<unknown> {
     return this.irOf(request).then((ir) => this.formatWire(ir));
@@ -190,6 +219,15 @@ function statusSentence(status: number, text: string, t: Translator): string {
     status,
     detail: detail === "" ? "" : ` ${detail}`,
   });
+}
+
+export async function* streamPayloads(stream: AsyncIterable<unknown>): AsyncIterable<string> {
+  for await (const raw of stream) {
+    const data = (raw as { readonly data?: unknown }).data;
+    if (typeof data !== "string") continue;
+    if (data === "[DONE]") return;
+    yield data;
+  }
 }
 
 export function parseJsonChunk<T>(payload: string, t: Translator): T {

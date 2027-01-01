@@ -1,17 +1,13 @@
 import { parentPort } from "node:worker_threads";
 
 import { SqliteCore } from "./SqliteCore.js";
-import type { OpenArgs, WireError, WorkerRequest, WorkerResponse } from "./protocol.js";
-
-const ERROR_EXTRA_KEYS = [
-  "code",
-  "category",
-  "details",
-  "issues",
-  "errno",
-  "errcode",
-  "errstr",
-] as const;
+import {
+  ERROR_EXTRA_KEYS,
+  type OpenArgs,
+  type WireError,
+  type WorkerRequest,
+  type WorkerResponse,
+} from "./protocol.js";
 
 function serializeError(cause: unknown): WireError {
   if (!(cause instanceof Error)) return { name: "Error", message: String(cause) };

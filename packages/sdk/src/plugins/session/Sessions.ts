@@ -1,13 +1,12 @@
 import { resolve } from "node:path";
 
-import { Agent, AgentError, AgentNS, Message } from "@ai-zen/agents-core";
-import type { Model, Tool } from "@ai-zen/agents-core";
+import { Agent, AgentNS, Message } from "@ai-zen/agents-core";
+import type { Model } from "@ai-zen/agents-core";
 
 import type { App } from "../../app/App.js";
 import type { RowCells, RowCreationFacts } from "../../app/Rows.js";
 import type { Translator } from "../../app/translator/index.js";
 import type { AgentDefinitionRead } from "../agents/Agents.js";
-import { DENY_ALL } from "../agents/Permissions.js";
 import { emitFact } from "../../app/events.js";
 import { hardLineOf } from "../guard/hardLine.js";
 import { hoistsSystemMessages } from "../models/EndpointModel.js";
@@ -19,50 +18,51 @@ import {
   type ResolvedModel,
 } from "../models/resolveModel.js";
 import { describe, textOf } from "../../app/document.js";
-import { logIfSlow } from "../../app/ports.js";
 import { HostError } from "../../app/errors.js";
-import { assemble, type AssemblyRequest, type Rejection } from "../workspace/Assembly.js";
-import type { MessageRow } from "../../store/Store.js";
-import { lastAssistantAnswer, lastAssistantExcerpt } from "./excerpt.js";
+import { assemble, type Rejection } from "../workspace/Assembly.js";
+import { assetIdsOfMessages } from "../asset/Assets.js";
 import { memoryMessage, sessionIdMessage } from "./memory.js";
 import { promptMessages } from "./prompt.js";
+import { Attendance } from "./attendance.js";
+import { HandoffTickets } from "./handoffTicket.js";
+import { PeerSessions } from "./peers.js";
+import { SessionRuntime } from "./runtime.js";
+import {
+  historyOfSession,
+  inboxOfSession,
+  listSessionViews,
+  openSession,
+  sessionCostOf,
+  viewOfSession,
+} from "./queries.js";
+import { releaseAssets as releaseCandidateAssets } from "./deletion.js";
 import type {
   PeerSessionCreated,
   PeerSessionPosted,
-  PeerSessionSendRejectReason,
   PeerSessionStatus,
   PeerSessionUpdated,
-  PeerSessionUpdateRejectReason,
   PeerSessionWoken,
 } from "./peers/names.js";
 import {
-  sessionViewOf,
   sessionWireRowOf,
   type SessionNameSource,
   type SessionRow,
   type SessionView,
   type SessionWireRow,
 } from "./records.js";
-import { resolveSession } from "./resolve.js";
-import { Session } from "./Session.js";
+import type { Session } from "./Session.js";
 import { sessionWatch, type SessionWatchFrame } from "./watch.js";
 import type { AsyncTaskRow } from "../async-tasks/records.js";
 import { auto_title, retitle, type TitleDeps, type TitleOutcome } from "./title.js";
+import type { ToolChangeMode } from "./tools.js";
 import {
-  diffTools,
-  toolsChangedMessage,
-  toolsRecordOf,
-  type SessionTools,
-  type ToolChangeMode,
-} from "./tools.js";
-import {
-  blocksOf,
-  inboxEntriesOf,
   sessionFrameOf,
   sessionUpdates,
   type SessionUpdateFrame,
   type WireInboxEntry,
 } from "./updates.js";
+import type { HandoffTicket } from "./handoffTicket.js";
+export type { HandoffTicket } from "./handoffTicket.js";
 
 export type SessionsDeps = Pick<
   App,
@@ -87,14 +87,6 @@ export type SessionsDeps = Pick<
   | "has"
   | "hasService"
 >;
-
-export interface HandoffTicket {
-  readonly signal: AbortSignal;
-}
-
-interface HandoffEntry {
-  readonly controller: AbortController;
-}
 
 export interface SessionGates {
   readonly input_paused: boolean;
@@ -209,43 +201,26 @@ const IDEMPOTENCY_KEY_MAX = 255;
 
 const CHILD_RECLAIM_TICK_MS = 60_000;
 
-function wireMessageOf(row: MessageRow): AgentNS.Message {
-  const { key, ...message } = row;
-  return message;
-}
-
-function assetIdsIn(messages: readonly { content?: AgentNS.MessageContent }[]): Set<string> {
-  const ids = new Set<string>();
-  for (const message of messages) {
-    for (const block of blocksOf(message.content)) {
-      if (block.type === "asset") ids.add(block.asset_id);
-    }
-  }
-  return ids;
-}
-
 export class Sessions {
-  private readonly live = new Map<string, Promise<Session>>();
+  private readonly attendance: Attendance;
 
-  private readonly restarting = new Map<string, Promise<Session | undefined>>();
+  private readonly handoffTickets: HandoffTickets;
 
-  private readonly reported = new Set<string>();
+  private readonly peers: PeerSessions;
 
-  private readonly handing = new Map<string, HandoffEntry>();
-
-  private readonly attendants = new Map<string, Set<AbortSignal>>();
-
-  private readonly attendedBy = new Map<AbortSignal, Set<string>>();
+  private readonly runtime: SessionRuntime;
 
   private readonly rowWatchers = new Map<string, Set<(row: SessionRow) => void>>();
 
   private readonly rowObservers = new Set<(change: RowChange) => void>();
 
-  private readonly deleting = new Map<string, Promise<void>>();
-
   private readonly reclaimTimer: ReturnType<typeof setInterval>;
 
   constructor(private readonly app: SessionsDeps) {
+    this.attendance = new Attendance((id) => this.noteAttended(id));
+    this.handoffTickets = new HandoffTickets((id) => this.notifyRuntimeQuietly(id));
+    this.peers = new PeerSessions(this.app, this);
+    this.runtime = new SessionRuntime(this.app, this, this);
     this.reclaimTimer = setInterval(() => void this.reclaimIdle(), CHILD_RECLAIM_TICK_MS);
     this.reclaimTimer.unref?.();
   }
@@ -255,43 +230,11 @@ export class Sessions {
   }
 
   async reclaimIdle(): Promise<readonly string[]> {
-    const minutes = this.app.settings.read<number>("child_reclaim_minutes");
-    if (!(minutes > 0)) return [];
-    return await this.reclaim(minutes);
+    return await this.runtime.reclaimIdle();
   }
 
   async gc(): Promise<readonly string[]> {
-    return await this.reclaim(null);
-  }
-
-  private async reclaim(minutes: number | null): Promise<readonly string[]> {
-    const cutoff = minutes === null ? null : this.app.clock.now() - minutes * 60_000;
-
-    const live = [...this.live.entries()];
-    const rows = new Map<string, SessionRow>();
-    for (const [id] of live) {
-      const row = await this.row(id);
-      if (row !== undefined) rows.set(id, row);
-    }
-    const parents = new Set<string>();
-    for (const row of rows.values()) {
-      if (row.lineage !== null) parents.add(row.lineage);
-    }
-
-    const reclaimed: string[] = [];
-    for (const [id, promise] of live) {
-      const row = rows.get(id);
-      if (row === undefined || row.lineage === null) continue;
-      if (parents.has(id)) continue;
-      if (this.isAttended(id) || this.isHandingOff(id)) continue;
-      const session = await this.liveIfAssembled(id, promise);
-      if (session === undefined) continue;
-      if (session.agent.state !== "idle") continue;
-      if (cutoff !== null && session.lastActiveAt > cutoff) continue;
-      await this.close(id);
-      reclaimed.push(id);
-    }
-    return reclaimed;
+    return await this.runtime.gc();
   }
 
   get t(): Translator {
@@ -299,60 +242,34 @@ export class Sessions {
   }
 
   isHandingOff(id: string): boolean {
-    return this.handing.has(id);
+    return this.handoffTickets.isHandingOff(id);
   }
 
   isAttended(id: string): boolean {
-    const holders = this.attendants.get(id);
-    return holders !== undefined && holders.size > 0;
+    return this.attendance.isAttended(id);
   }
 
   async setAttended(id: string, attended: boolean, connection: AbortSignal): Promise<SessionView> {
     const row = await this.mustRow(id);
-    if (attended) this.holdAttendant(row.id, connection);
-    else this.releaseAttendant(row.id, connection);
+    if (attended) this.attendance.hold(row.id, connection);
+    else this.attendance.release(row.id, connection);
     return await this.viewOf(row.id);
   }
 
   suppressesPersist(id: string): boolean {
-    return this.handing.has(id);
+    return this.handoffTickets.suppressesPersist(id);
   }
 
   beginHandoff(id: string): HandoffTicket {
-    if (this.handing.has(id)) {
-      throw new HostError(
-        "handoff-in-progress",
-        this.app.translator.t("会话「{session_id}」正在交接：请在本次交接完成后重试", {
-          session_id: id,
-        }),
-        {
-          entity: "session",
-          session_id: id,
-          reason: "handoff-in-progress",
-        },
-      );
-    }
-    const entry: HandoffEntry = { controller: new AbortController() };
-    this.handing.set(id, entry);
-
-    this.notifyRuntimeQuietly(id);
-    return { signal: entry.controller.signal };
+    return this.handoffTickets.begin(id, this.app.translator.t);
   }
 
   endHandoff(id: string): void {
-    this.handing.delete(id);
-    this.notifyRuntimeQuietly(id);
+    this.handoffTickets.end(id);
   }
 
   cancelHandoff(id: string): boolean {
-    const entry = this.handing.get(id);
-    if (entry === undefined) return false;
-
-    this.handing.delete(id);
-
-    this.notifyRuntimeQuietly(id);
-    entry.controller.abort();
-    return true;
+    return this.handoffTickets.cancel(id);
   }
 
   async row(id: string): Promise<SessionRow | undefined> {
@@ -366,11 +283,15 @@ export class Sessions {
   }
 
   get(id: string): Promise<Session> | undefined {
-    return this.live.get(id);
+    return this.runtime.get(id);
+  }
+
+  async liveOf(id: string, what?: string): Promise<Session | undefined> {
+    return await this.runtime.liveOf(id, what);
   }
 
   async liveOrUndefined(id: string): Promise<Session | undefined> {
-    const live = this.live.get(id);
+    const live = this.runtime.get(id);
     if (live === undefined) return undefined;
     try {
       return await live;
@@ -404,7 +325,7 @@ export class Sessions {
   }
 
   forget(id: string): void {
-    this.live.delete(id);
+    this.runtime.drop(id);
 
     this.rowWatchers.delete(id);
 
@@ -433,7 +354,7 @@ export class Sessions {
     };
   }
 
-  private announce(session_id: string, row: SessionRow | null): void {
+  announce(session_id: string, row: SessionRow | null): void {
     if (row !== null) {
       for (const listener of this.rowWatchers.get(session_id) ?? []) {
         try {
@@ -442,7 +363,7 @@ export class Sessions {
           this.app.log.warn(
             this.app.translator.t("无法向会话「{session_id}」的一个行监听器报出行记录：{why}", {
               session_id,
-              why: cause instanceof Error ? cause.message : String(cause),
+              why: describe(cause),
             }),
           );
         }
@@ -460,69 +381,13 @@ export class Sessions {
   private notifyRuntimeQuietly(id: string): void {
     void this.noteRuntime(id).catch((cause: unknown) => {
       this.app.log.error(
-        `Cannot announce the runtime state of session "${id}": ${
-          cause instanceof Error ? cause.message : String(cause)
-        }`,
+        `Cannot announce the runtime state of session "${id}": ${describe(cause)}`,
       );
     });
   }
 
-  private holdAttendant(id: string, connection: AbortSignal): void {
-    if (connection.aborted) return;
-    let holders = this.attendants.get(id);
-    const before = holders?.size ?? 0;
-    if (holders === undefined) {
-      holders = new Set();
-      this.attendants.set(id, holders);
-    }
-    holders.add(connection);
-    let held = this.attendedBy.get(connection);
-    if (held === undefined) {
-      held = new Set();
-      this.attendedBy.set(connection, held);
-      connection.addEventListener("abort", () => this.dropConnection(connection), { once: true });
-    }
-    held.add(id);
-    if (before === 0) this.noteAttended(id);
-  }
-
-  private releaseAttendant(id: string, connection: AbortSignal): void {
-    const holders = this.attendants.get(id);
-    if (holders === undefined || !holders.delete(connection)) return;
-    const held = this.attendedBy.get(connection);
-    held?.delete(id);
-    if (held !== undefined && held.size === 0) this.attendedBy.delete(connection);
-    if (holders.size === 0) {
-      this.attendants.delete(id);
-      this.noteAttended(id);
-    }
-  }
-
-  private dropConnection(connection: AbortSignal): void {
-    const held = this.attendedBy.get(connection);
-    if (held === undefined) return;
-    this.attendedBy.delete(connection);
-    for (const id of held) {
-      const holders = this.attendants.get(id);
-      if (holders === undefined || !holders.delete(connection)) continue;
-      if (holders.size === 0) {
-        this.attendants.delete(id);
-        this.noteAttended(id);
-      }
-    }
-  }
-
-  private clearAttendance(id: string): void {
-    const holders = this.attendants.get(id);
-    if (holders === undefined) return;
-    this.attendants.delete(id);
-    for (const connection of holders) {
-      const held = this.attendedBy.get(connection);
-      if (held === undefined) continue;
-      held.delete(id);
-      if (held.size === 0) this.attendedBy.delete(connection);
-    }
-    this.noteAttended(id);
+  clearAttendance(id: string): void {
+    this.attendance.clear(id);
   }
 
   private noteAttended(id: string): void {
@@ -530,11 +395,7 @@ export class Sessions {
       const row = await this.row(id);
       if (row !== undefined) this.announce(id, row);
     })().catch((cause: unknown) => {
-      this.app.log.error(
-        `Cannot announce attendance of session "${id}": ${
-          cause instanceof Error ? cause.message : String(cause)
-        }`,
-      );
+      this.app.log.error(`Cannot announce attendance of session "${id}": ${describe(cause)}`);
     });
   }
 
@@ -553,7 +414,7 @@ export class Sessions {
           this.app.translator.t("无法向整张表的观察者报出会话「{session_id}」的{what}：{why}", {
             session_id,
             what: this.app.translator.t(what),
-            why: cause instanceof Error ? cause.message : String(cause),
+            why: describe(cause),
           }),
         );
       }
@@ -638,15 +499,11 @@ export class Sessions {
       ...(resolved === undefined ? {} : { model_id: resolved.model_id }),
       reasoning_level,
     });
-    const live = this.live.get(id);
-    if (live !== undefined) {
-      const session = await this.liveIfAssembled(
-        id,
-        live,
-        this.app.translator.t("没有可以挂上新模型的 agent（只改了行记录）"),
-      );
-      if (session === undefined) return next;
-
+    const session = await this.liveOf(
+      id,
+      this.app.translator.t("没有可以挂上新模型的 agent（只改了行记录）"),
+    );
+    if (session !== undefined) {
       if (resolved !== undefined) session.agent.model = resolved.model;
 
       session.agent.params = paramsOf(
@@ -667,59 +524,52 @@ export class Sessions {
     if (level === null) return null;
 
     const { declared, selectable } = selectableLevelsOf(this.app, model_id);
+    const params = { session_id, level, model_id: model_id ?? "" };
     if (declared.length === 0) {
-      throw new HostError(
+      throw this.reasoningLevelError(
         "reasoning-level-unavailable",
-        this.app.translator.t(
-          "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明任何思考档位",
-          { session_id, level, model_id: model_id ?? "" },
-        ),
-        {
-          entity: "session",
-          session_id,
-          field: "reasoning_level",
-          value: level,
-          model_id,
-          levels: declared,
-        },
+        "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明任何思考档位",
+        params,
+        { levels: declared, declared },
       );
     }
     if (!selectable.includes(level)) {
       if (declared.includes(level)) {
-        throw new HostError(
+        throw this.reasoningLevelError(
           "reasoning-level-invalid",
-          this.app.translator.t(
-            "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoning_levels 中的名称",
-            { session_id, level, model_id: model_id ?? "" },
-          ),
-          {
-            entity: "session",
-            session_id,
-            field: "reasoning_level",
-            value: level,
-            model_id,
-            levels: selectable,
-            declared,
-          },
+          "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」声明了该档位，但内核不支持，请求无法携带。请更正模型 reasoning_levels 中的名称",
+          params,
+          { levels: selectable, declared },
         );
       }
-      throw new HostError(
+      throw this.reasoningLevelError(
         "reasoning-level-invalid",
-        this.app.translator.t(
-          "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明该档位，已声明的档位为 {levels}",
-          { session_id, level, model_id: model_id ?? "", levels: declared.join("、") },
-        ),
-        {
-          entity: "session",
-          session_id,
-          field: "reasoning_level",
-          value: level,
-          model_id,
-          levels: declared,
-        },
+        "无法为会话「{session_id}」设置 reasoning_level「{level}」：模型「{model_id}」未声明该档位，已声明的档位为 {levels}",
+        { ...params, levels: declared.join("、") },
+        { levels: declared },
       );
     }
     return level;
+  }
+
+  private reasoningLevelError(
+    code: "reasoning-level-unavailable" | "reasoning-level-invalid",
+    message: string,
+    params: Readonly<Record<string, string>>,
+    extra: {
+      readonly levels: readonly string[];
+      readonly declared?: readonly string[];
+    },
+  ): HostError {
+    const { session_id, level, model_id } = params;
+    return new HostError(code, this.app.translator.t(message, params), {
+      entity: "session",
+      session_id,
+      field: "reasoning_level",
+      value: level,
+      model_id,
+      ...extra,
+    });
   }
 
   titleInBackground(id: string): void {
@@ -876,95 +726,11 @@ export class Sessions {
     label?: string;
     cwd?: string;
   }): Promise<PeerSessionCreated> {
-    const opener = await this.row(input.from);
-
-    if (opener === undefined) return { ok: false, reason: "no-caller" };
-    if (input.agent_id !== undefined && this.app.agents.get(input.agent_id) === undefined) {
-      return { ok: false, reason: "agent-missing" };
-    }
-
-    const workspace_id =
-      input.cwd === undefined
-        ? opener.workspace_id
-        : await this.peerWorkspaceOf(opener.workspace_id, input.cwd);
-    if (workspace_id === undefined) return { ok: false, reason: "workspace-missing" };
-
-    const agent_id =
-      input.agent_id ??
-      (this.app.agents.get(opener.agent_id) === undefined ? undefined : opener.agent_id);
-
-    let row: SessionRow;
-
-    await this.app.settings.forWorkspace(workspace_id);
-    try {
-      row = await this.create({
-        workspace_id,
-        ...(agent_id === undefined ? {} : { agent_id }),
-        lineage: input.from,
-      });
-    } catch (cause) {
-      const rejected = unresolvedModel(cause);
-      if (rejected === undefined) throw cause;
-      return { ok: false, reason: rejected };
-    }
-
-    const named =
-      input.label === undefined
-        ? row
-        : await this.patch(row.id, { name: input.label, name_source: "user" });
-
-    await this.wake(row.id);
-    const sent = await this.post({ from: input.from, to: row.id, content: input.prompt });
-    if (!sent.ok) {
-      this.app.log.warn(
-        this.app.translator.t("对等会话「{id}」已创建，但发给它的那一句没有投递成功：{why}", {
-          id: row.id,
-          why: rejectWhyOf(sent.reason, this.app.translator.t),
-        }),
-      );
-    }
-
-    return { ok: true, session_id: row.id, label: named.name };
-  }
-
-  private async peerWorkspaceOf(
-    openerWorkspaceId: string,
-    cwd: string,
-  ): Promise<string | undefined> {
-    const base = (await this.app.workspaces.row(openerWorkspaceId))?.cwd;
-    try {
-      const row = await this.app.workspaces.ensure(
-        base === undefined ? resolve(cwd) : resolve(base, cwd),
-      );
-      return row.id;
-    } catch (cause) {
-      if (cause instanceof HostError && cause.code === "cwd-not-directory") return undefined;
-      throw cause;
-    }
+    return await this.peers.open(input);
   }
 
   async post(input: { from: string; to: string; content: string }): Promise<PeerSessionPosted> {
-    if ((await this.row(input.to)) === undefined) return { ok: false, reason: "gone" };
-    const live = this.live.get(input.to);
-    if (live === undefined) return { ok: false, reason: "dead" };
-
-    const session = await this.liveIfAssembled(input.to, live);
-    if (session === undefined) return { ok: false, reason: "dead" };
-
-    const label = (await this.row(input.from))?.name ?? input.from;
-    try {
-      await session.push({
-        content: input.content,
-        priority: "high",
-        source: { kind: "agent", label },
-      });
-    } catch (cause) {
-      const refused = refusalOf(cause);
-      if (refused === undefined) throw cause;
-      return { ok: false, reason: refused };
-    }
-
-    return { ok: true, owned: (await this.row(input.to))?.lineage === input.from };
+    return await this.peers.post(input);
   }
 
   async updateForPeer(input: {
@@ -972,73 +738,11 @@ export class Sessions {
     name?: string;
     lineage?: string | null;
   }): Promise<PeerSessionUpdated> {
-    const row = await this.row(input.session_id);
-    if (row === undefined) return { found: false };
-    if (input.name === undefined && input.lineage === undefined) {
-      return { found: true, ok: false, reason: "nothing-to-update" };
-    }
-    const lineage = input.lineage;
-    if (lineage !== undefined && lineage !== null) {
-      const refused = await this.refusedLineage(input.session_id, lineage);
-      if (refused !== undefined) return { found: true, ok: false, reason: refused };
-    }
-    const patched = await this.patch(input.session_id, {
-      ...(input.name === undefined ? {} : { name: input.name, name_source: "user" }),
-      ...(input.lineage === undefined ? {} : { lineage: input.lineage }),
-    });
-    return {
-      found: true,
-      ok: true,
-      session_id: patched.id,
-      name: patched.name,
-      lineage: patched.lineage,
-    };
-  }
-
-  private async refusedLineage(
-    session_id: string,
-    lineage: string,
-  ): Promise<PeerSessionUpdateRejectReason | undefined> {
-    if (lineage === session_id) return "lineage-self";
-    if ((await this.row(lineage)) === undefined) return "lineage-missing";
-    const seen = new Set<string>();
-    let current: string | null = lineage;
-    while (current !== null && !seen.has(current)) {
-      if (current === session_id) return "lineage-cycle";
-      seen.add(current);
-      current = (await this.row(current))?.lineage ?? null;
-    }
-    return undefined;
+    return await this.peers.update(input);
   }
 
   async statusOf(id: string): Promise<PeerSessionStatus> {
-    const row = await this.row(id);
-    if (row === undefined) return { found: false, status: null };
-
-    const live = this.live.get(id);
-    if (live === undefined) return await this.storedStatus(row);
-
-    const session = await this.liveIfAssembled(id, live);
-    if (session === undefined) return await this.storedStatus(row);
-
-    return {
-      found: true,
-
-      status: session.agent.state,
-      alive: true,
-      label: row.name,
-      lastMessage: lastAssistantExcerpt(session.agent.messages),
-    };
-  }
-
-  private async storedStatus(row: SessionRow): Promise<PeerSessionStatus> {
-    return {
-      found: true,
-      status: null,
-      alive: false,
-      label: row.name,
-      lastMessage: lastAssistantExcerpt(await this.app.store.sessionMessages.listBySession(row.id)),
-    };
+    return await this.peers.statusOf(id);
   }
 
   async wakeForPeer(input: {
@@ -1046,367 +750,41 @@ export class Sessions {
     session_id: string;
     message?: string;
   }): Promise<PeerSessionWoken> {
-    const row = await this.row(input.session_id);
-    if (row === undefined) return { found: false };
-    try {
-      await this.wake(input.session_id);
-    } catch (cause) {
-      const rejected = unresolvedModel(cause);
-      if (rejected === undefined) throw cause;
-      return { found: true, label: row.name, delivered: false, reason: rejected };
-    }
-
-    const label = (await this.row(input.session_id))?.name ?? input.session_id;
-    const delivered =
-      input.message === undefined
-        ? false
-        : (await this.post({ from: input.from, to: input.session_id, content: input.message })).ok;
-    return { found: true, label, delivered };
+    return await this.peers.wakeFor(input);
   }
 
   async wake(id: string, options?: WakeOptions): Promise<Session> {
-    const row = await this.row(id);
-    if (row === undefined) {
-      throw this.sessionMissing(id, "无法识别会话「{session_id}」：存储中没有该记录，无法唤醒");
-    }
-
-    const existing = this.live.get(id);
-    if (existing !== undefined) return existing;
-
-    const created: Promise<Session> = this.bootstrap(id, row, options).catch((cause: unknown) => {
-      if (this.live.get(id) === created) this.forget(id);
-      throw cause;
-    });
-    this.live.set(id, created);
-    return created;
+    return await this.runtime.wake(id, options);
   }
 
   async restart(
     id: string,
     options?: { readonly tool_change?: ToolChangeMode },
   ): Promise<Session | undefined> {
-    const trip = this.restartTrip(id, options);
-    this.restarting.set(id, trip);
-    try {
-      return await trip;
-    } finally {
-      if (this.restarting.get(id) === trip) this.restarting.delete(id);
-    }
-  }
-
-  private async restartTrip(
-    id: string,
-    options?: { readonly tool_change?: ToolChangeMode },
-  ): Promise<Session | undefined> {
-    const live = this.live.get(id);
-    if (live === undefined) return undefined;
-
-    const session = await this.liveIfAssembled(
-      id,
-      live,
-      this.app.translator.t("无法按新定义重建它的 agent"),
-    );
-    if (session === undefined) return undefined;
-
-    const queued = await this.app.store.sessionInbox.listBySession(id);
-
-    const output_paused = session.agent.isInboxOutputPaused;
-    const input_paused = session.agent.isInboxInputPaused;
-
-    const closing = session.killAndWait();
-
-    for (const entry of queued) await this.app.store.sessionInbox.insert(id, entry);
-    await closing;
-
-    const next = await this.wake(id, {
-      gates: { output_paused, input_paused },
-      queue: "caller",
-      ...(options?.tool_change === undefined ? {} : { tool_change: options.tool_change }),
-    });
-
-    await next.restoreQueued(queued);
-    return next;
+    return await this.runtime.restart(id, options);
   }
 
   async refreshModels(workspace_id?: string): Promise<number> {
-    let refreshed = 0;
-    for (const [id, live] of this.live) {
-      const row = await this.row(id);
-
-      if (row === undefined) continue;
-      if (workspace_id !== undefined && row.workspace_id !== workspace_id) continue;
-      const session = await this.liveIfAssembled(
-        id,
-        live,
-        this.app.translator.t("它所用的模型无法刷新（没有可以挂上模型的 agent）"),
-      );
-      if (session === undefined) continue;
-      await this.app.settings.forWorkspace(row.workspace_id);
-      let resolved: ResolvedModel;
-      try {
-        resolved = this.resolvedForRow(row, id);
-      } catch (cause) {
-        this.app.log.warn(
-          this.app.translator.t("会话「{id}」保留它手上的模型：当前配置无法解析它（{why}）", {
-            id,
-            why: describe(cause),
-          }),
-        );
-        continue;
-      }
-
-      if (resolved.model_id !== row.model_id) continue;
-      session.agent.model = resolved.model;
-      session.agent.params = resolved.params;
-      refreshed += 1;
-    }
-    return refreshed;
+    return await this.runtime.refreshModels(workspace_id);
   }
 
   async reassemble(
     workspace_id?: string,
     options?: { readonly tool_change?: ToolChangeMode },
   ): Promise<number> {
-    let seated = 0;
-    for (const [id, live] of this.live) {
-      const row = await this.row(id);
-
-      if (row === undefined) continue;
-      if (workspace_id !== undefined && row.workspace_id !== workspace_id) continue;
-      const session = await this.liveIfAssembled(id, live);
-      if (session === undefined) continue;
-      const workspace = await this.app.workspaces.open(row.workspace_id);
-
-      await this.app.settings.forWorkspace(row.workspace_id);
-
-      const assembly = await workspace.assembly(this.assemblyRequest(row, session.agent.model));
-      session.agent.tools.splice(0, session.agent.tools.length, ...assembly.tools);
-
-      await this.applyToolChange(session, options?.tool_change);
-      seated += 1;
-    }
-    return seated;
+    return await this.runtime.reassemble(workspace_id, options);
   }
 
   async closeAll(): Promise<readonly string[]> {
+    return await this.runtime.closeAll();
+  }
+
+  stopReclaimTimer(): void {
     clearInterval(this.reclaimTimer);
-    this.attendants.clear();
-    this.attendedBy.clear();
-    const ids = [...this.live.keys()];
-    if (ids.length === 0) return [];
-
-    const finished = new Set<string>();
-    const closing = Promise.all(
-      ids.map(async (id) => {
-        try {
-          await this.settleOne(id);
-        } catch (cause) {
-          this.app.log.error(
-            this.app.translator.t("会话「{id}」在关闭时没有收完：{why}", {
-              id,
-              why: describe(cause),
-            }),
-          );
-        } finally {
-          finished.add(id);
-        }
-      }),
-    );
-    if (await within(closing, SESSION_SETTLE_BOUND_MS)) return [];
-
-    const abandoned = ids.filter((id) => !finished.has(id));
-    this.app.log.error(
-      this.app.translator.t(
-        "[shutdown] {count} 个会话在 {bound} ms 内没有收完，现将它们抛弃以便宿主退出：{ids}",
-        { count: abandoned.length, bound: SESSION_SETTLE_BOUND_MS, ids: abandoned.join("、") },
-      ),
-    );
-    return abandoned;
   }
 
-  private async settleOne(id: string): Promise<void> {
-    const live = this.live.get(id);
-    if (live === undefined) return;
-    const session = await this.liveIfAssembled(id, live);
-    if (session === undefined) {
-      if (this.live.get(id) === live) this.forget(id);
-      return;
-    }
-
-    session.agent.abort();
-
-    await session.killAndWait({ keepQueue: true });
-  }
-
-  private async bootstrap(id: string, row: SessionRow, options?: WakeOptions): Promise<Session> {
-    let stepAt = this.app.clock.now();
-    const step = (name: string): void => {
-      const now = this.app.clock.now();
-      const took = now - stepAt;
-      stepAt = now;
-      logIfSlow(this.app.log, took, () =>
-        this.app.translator.t("唤醒会话「{id}」的步骤「{step}」耗时 {ms} ms", {
-          id,
-          step: name,
-          ms: took,
-        }),
-      );
-    };
-    await this.app.agents.refresh(row.agent_id);
-    step("agents.refresh");
-
-    await this.app.settings.forWorkspace(row.workspace_id);
-    step("settings.forWorkspace");
-    const resolved = this.resolvedForRow(row, id);
-    step("resolveModel");
-    const workspace = await this.app.workspaces.open(row.workspace_id);
-    step("workspaces.open");
-    const assembly = await workspace.assembly(this.assemblyRequest(row, resolved.model));
-    step("assembly");
-
-    const workspaceRow = await this.app.workspaces.row(row.workspace_id);
-    let cwd = process.cwd();
-    if (workspaceRow === undefined) {
-      this.app.log.warn(
-        this.app.translator.t(
-          "无法确定会话「{id}」的工作区目录：它的行记录没有指向任何工作区，工具在当前目录「{cwd}」下运行",
-          { id, cwd: process.cwd() },
-        ),
-      );
-    } else {
-      cwd = resolve(workspaceRow.cwd);
-    }
-
-    const frozen = await this.sessionToolsOf(id, assembly.tools);
-    const session = new Session(
-      {
-        sessions: this,
-        store: this.app.store,
-        assets: this.app.assets,
-        settings: this.app.settings,
-
-        rows: this.app.rows,
-
-        events: this.app.events,
-        clock: this.app.clock,
-        ids: this.app.ids,
-        log: this.app.log,
-        translator: this.app.translator,
-      },
-      id,
-      cwd,
-      resolved.model,
-
-      resolved.params,
-      assembly.tools,
-      frozen.sent,
-    );
-
-    session.agent.use(this.app.pipelines.hooks());
-
-    if (options?.queue === "caller") await session.restoreHistory();
-    else await session.restore();
-    step("restore");
-
-    session.attach();
-
-    await this.applyToolChange(session, options?.tool_change);
-
-    session.agent.on("idle", () => {
-      void this.reportAnswer(session).catch((cause: unknown) => {
-        this.app.log.warn(
-          this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
-            id: session.id,
-            why: describe(cause),
-          }),
-        );
-      });
-    });
-
-    const gates = options?.gates;
-    if (gates !== undefined) {
-      if (gates.output_paused) session.agent.pauseInboxOutput();
-      if (gates.input_paused) session.agent.pauseInboxInput();
-    }
-
-    void session.agent.start();
-
-    await this.noteRuntime(id);
-    step("attach+start");
-    return session;
-  }
-
-  private async reportAnswer(session: Session): Promise<void> {
-    const owner = (await this.row(session.id))?.lineage;
-    if (owner === undefined || owner === null) return;
-
-    if (this.isAttended(session.id) && this.app.settings.attend_silences_reply) return;
-
-    const answer = lastAssistantAnswer(session.agent.messages);
-    if (answer === null) return;
-
-    if (this.reported.has(answer.id)) return;
-    this.reported.add(answer.id);
-
-    try {
-      const sent = await this.post({ from: session.id, to: owner, content: answer.text });
-      if (sent.ok) return;
-
-      this.app.log.warn(
-        this.app.translator.t("会话「{id}」的答复没有送达它的发起者「{owner}」：{why}", {
-          id: session.id,
-          owner,
-          why: rejectWhyOf(sent.reason, this.app.translator.t),
-        }),
-      );
-    } catch (cause) {
-      this.app.log.warn(
-        this.app.translator.t("会话「{id}」的答复无法投递：{why}", {
-          id: session.id,
-          why: describe(cause),
-        }),
-      );
-    }
-  }
-
-  private async sessionToolsOf(session_id: string, live: readonly Tool[]): Promise<SessionTools> {
-    const known = await this.app.store.sessionTools.get(session_id);
-    if (known !== undefined) return known;
-    const first: SessionTools = { sent: toolsRecordOf(live), told: toolsRecordOf(live) };
-    await this.app.store.sessionTools.put(session_id, first);
-    return first;
-  }
-
-  private async applyToolChange(session: Session, mode: ToolChangeMode = "hint"): Promise<void> {
-    const live = toolsRecordOf(session.agent.tools);
-    const record = await this.sessionToolsOf(session.id, session.agent.tools);
-
-    if (mode === "refresh") {
-      const sentChanged = JSON.stringify(record.sent) !== JSON.stringify(live);
-      if (sentChanged) {
-        session.agent.sent_tools.splice(0, session.agent.sent_tools.length, ...live);
-      }
-      if (sentChanged || JSON.stringify(record.told) !== JSON.stringify(live)) {
-        await this.app.store.sessionTools.put(session.id, { sent: live, told: live });
-      }
-      return;
-    }
-
-    const diff = diffTools(record.told, live);
-    if (diff === undefined) return;
-    const message = toolsChangedMessage(diff);
-    await this.app.store.sessionMessages.upsert(session.id, message);
-    session.agent.append(message);
-    await this.app.store.sessionTools.put(session.id, { sent: record.sent, told: live });
-  }
-
-  private assemblyRequest(row: SessionRow, model: Model): AssemblyRequest {
-    const definition = this.app.agents.get(row.agent_id);
-    return {
-      model: model.declaration,
-      permissions: definition?.permissions ?? DENY_ALL,
-      shape: row.lineage === null ? "human" : "child",
-    };
+  resetAttendance(): void {
+    this.attendance.reset();
   }
 
   async diagnostics(id: string): Promise<readonly Rejection[]> {
@@ -1417,7 +795,7 @@ export class Sessions {
     await this.app.settings.forWorkspace(row.workspace_id);
     const model = this.resolvedForRow(row, id, false).model;
     const workspace = await this.app.workspaces.open(row.workspace_id);
-    return (await workspace.assembly(this.assemblyRequest(row, model))).report;
+    return (await workspace.assembly(this.runtime.assemblyRequest(row, model))).report;
   }
 
   async contextOf(id: string): Promise<SessionContext> {
@@ -1426,7 +804,7 @@ export class Sessions {
     await this.app.settings.forWorkspace(row.workspace_id);
     const model = this.resolvedForRow(row, id).model;
     const workspace = await this.app.workspaces.open(row.workspace_id);
-    const assembly = await workspace.assembly(this.assemblyRequest(row, model));
+    const assembly = await workspace.assembly(this.runtime.assemblyRequest(row, model));
     return {
       session_id: id,
       workspace_id: row.workspace_id,
@@ -1442,16 +820,10 @@ export class Sessions {
   }
 
   async rewind(id: string, message_id: string): Promise<Rewound> {
-    const live = this.live.get(id);
-
     const session =
-      (await this.row(id)) === undefined || live === undefined
+      (await this.row(id)) === undefined
         ? undefined
-        : await this.liveIfAssembled(
-            id,
-            live,
-            this.app.translator.t("它的历史无法回退（没有持有历史的 agent）"),
-          );
+        : await this.liveOf(id, this.app.translator.t("它的历史无法回退（没有持有历史的 agent）"));
     if (session === undefined) {
       throw this.sessionMissing(
         id,
@@ -1502,126 +874,24 @@ export class Sessions {
 
     const content = target.content ?? "";
 
-    const doomed = assetIdsIn(agent.messages.slice(at));
+    const doomed = assetIdsOfMessages(agent.messages.slice(at));
 
     const removed = agent.rewind(message_id).length;
 
-    await this.releaseAssets(doomed);
+    await releaseCandidateAssets(this.app, this, new Set(doomed));
     return { content, removed };
   }
 
   async cost(id: string): Promise<SessionCost> {
-    const row = await this.row(id);
-    if (row === undefined) {
-      throw this.sessionMissing(id, "无法计算删除会话「{session_id}」的影响：存储中没有该记录");
-    }
-    const rows = await this.app.store.sessionMessages.listBySession(id);
-
-    const live = this.live.get(id);
-    const session = live === undefined ? undefined : await this.liveIfAssembled(id, live);
-
-    const assets = this.referencedAssets(rows, session);
-    return { message_count: rows.length, asset_count: assets.size };
-  }
-
-  private referencedAssets(rows: readonly MessageRow[], session: Session | undefined): Set<string> {
-    const ids = assetIdsIn(rows);
-    if (session === undefined) return ids;
-    for (const message of session.agent.messages) {
-      for (const block of blocksOf(message.content)) {
-        if (block.type === "asset") ids.add(block.asset_id);
-      }
-    }
-    return ids;
+    return await sessionCostOf(this.app, this, id);
   }
 
   async delete(id: string): Promise<DeletedSession> {
-    let finishDelete!: () => void;
-    const deletion = new Promise<void>((resolve) => {
-      finishDelete = resolve;
-    });
-    this.deleting.set(id, deletion);
-    try {
-      return await this.deleteNow(id);
-    } finally {
-      finishDelete();
-      if (this.deleting.get(id) === deletion) this.deleting.delete(id);
-    }
-  }
-
-  private async deleteNow(id: string): Promise<DeletedSession> {
-    const rows = await this.app.store.sessionMessages.listBySession(id);
-    const inbox = (await this.app.store.sessionInbox.listBySession(id)).length;
-
-    this.cancelHandoff(id);
-
-    // 表单与素材都是插件：`without` 掉就没有，不拦着会话删除。
-    if (this.app.hasService("forms")) this.app.forms.forget(id);
-
-    const live = this.live.get(id);
-    const session =
-      live === undefined
-        ? undefined
-        : await this.liveIfAssembled(
-            id,
-            live,
-            this.app.translator.t(
-              "它的活动 agent 无法在行记录消失之前停掉（行记录与两份账本本来就要删除）",
-            ),
-          );
-    const referenced = this.referencedAssets(rows, session);
-    if (session !== undefined) await session.killAndWait();
-    await this.app.store.sessionInbox.clear(id);
-    await this.app.store.sessionMessages.deleteBySession(id);
-
-    await this.app.store.sessionTools.delete(id);
-
-    await this.app.store.notices.clearBySession(id);
-
-    const sessions = (await this.row(id)) === undefined ? 0 : 1;
-
-    await this.app.store.sessions.delete(id);
-    this.clearAttendance(id);
-
-    if (sessions === 1) {
-      this.announce(id, null);
-
-      emitFact(this.app.events, { name: "session.removed", session_id: id });
-    }
-
-    const assets = await this.releaseAssets(referenced);
-    return {
-      message_count: rows.length,
-      asset_count: assets,
-      inbox_count: inbox,
-      session_count: sessions,
-    };
-  }
-
-  private async releaseAssets(candidates: ReadonlySet<string>): Promise<number> {
-    if (candidates.size === 0) return 0;
-    const stillUsed = new Set<string>();
-    for (const session of await this.app.store.sessions.list()) {
-      const live = this.live.get(session.id);
-      const settled = live === undefined ? undefined : await this.liveIfAssembled(session.id, live);
-      const referenced = this.referencedAssets(
-        await this.app.store.sessionMessages.listBySession(session.id),
-        settled,
-      );
-      for (const asset_id of referenced) stillUsed.add(asset_id);
-    }
-    let released = 0;
-    for (const asset_id of candidates) {
-      if (stillUsed.has(asset_id)) continue;
-      if (this.app.hasService("assets")) await this.app.assets.forget(asset_id);
-      released += 1;
-    }
-
-    return released;
+    return await this.runtime.delete(id);
   }
 
   running(id: string): Promise<Session> {
-    const live = this.live.get(id);
+    const live = this.runtime.get(id);
     if (live === undefined) {
       throw this.sessionMissing(id, "无法识别会话「{session_id}」：该会话未在运行，请先唤醒该会话");
     }
@@ -1638,25 +908,17 @@ export class Sessions {
   }
 
   async inboxOf(id: string): Promise<WireInboxEntry[]> {
-    if ((await this.row(id)) === undefined) {
-      throw this.sessionMissing(id, "无法读取会话「{session_id}」的排队区：存储中没有该记录");
-    }
-    return inboxEntriesOf(await this.app.store.sessionInbox.listBySession(id));
+    return await inboxOfSession(this.app, this, id);
   }
 
   async clearInbox(id: string): Promise<number> {
     if ((await this.row(id)) === undefined) {
       throw this.sessionMissing(id, "无法清空会话「{session_id}」的排队区：存储中没有该记录");
     }
-    const live = this.live.get(id);
-    const session =
-      live === undefined
-        ? undefined
-        : await this.liveIfAssembled(
-            id,
-            live,
-            this.app.translator.t("它手上的排队区无法清空（已存储的行记录本来也要清掉）"),
-          );
+    const session = await this.liveOf(
+      id,
+      this.app.translator.t("它手上的排队区无法清空（已存储的行记录本来也要清掉）"),
+    );
     if (session === undefined) return await this.app.store.sessionInbox.clear(id);
     return await session.clearInbox();
   }
@@ -1694,20 +956,7 @@ export class Sessions {
   }
 
   async open(id: string): Promise<OpenedSession> {
-    const resolved = await resolveSession(this, id);
-    if (resolved === undefined) {
-      throw this.sessionMissing(id, "无法打开会话「{session_id}」：存储中没有该记录");
-    }
-    return {
-      session: sessionViewOf(
-        this.app.rows.claims("session"),
-        resolved.row,
-        resolved.session,
-        this.isAttended(id),
-      ),
-      messages: await this.messagesOf(id, resolved.session),
-      inbox: inboxEntriesOf(await this.app.store.sessionInbox.listBySession(id)),
-    };
+    return await openSession(this.app, this, id);
   }
 
   async retitle(id: string): Promise<TitleOutcome> {
@@ -1785,46 +1034,15 @@ export class Sessions {
   }
 
   async viewOf(id: string): Promise<SessionView> {
-    const resolved = await resolveSession(this, id);
-    if (resolved === undefined) {
-      throw this.sessionMissing(id, "无法识别会话「{session_id}」：存储中没有该记录");
-    }
-    return sessionViewOf(
-      this.app.rows.claims("session"),
-      resolved.row,
-      resolved.session,
-      this.isAttended(id),
-    );
+    return await viewOfSession(this.app, this, id);
   }
 
   async listViews(workspace_id?: string): Promise<SessionView[]> {
-    const views: SessionView[] = [];
-    for (const row of await this.list(workspace_id)) views.push(await this.viewOf(row.id));
-    return views;
+    return await listSessionViews(this.app, this, workspace_id);
   }
 
   async historyOf(id: string, after?: string): Promise<AgentNS.Message[]> {
-    const resolved = await resolveSession(this, id);
-    if (resolved === undefined) {
-      throw this.sessionMissing(id, "无法读取会话「{session_id}」的历史：存储中没有该记录");
-    }
-    return await this.messagesOf(id, resolved.session, after);
-  }
-
-  private async messagesOf(
-    id: string,
-    session: Session | undefined,
-    after?: string,
-  ): Promise<AgentNS.Message[]> {
-    if (session === undefined) {
-      const options = after === undefined ? undefined : { after };
-      return (await this.app.store.sessionMessages.listBySession(id, options)).map(wireMessageOf);
-    }
-    const messages = session.agent.messages;
-    if (after === undefined) return [...messages];
-    const at = messages.findIndex((message) => message.id === after);
-
-    return at < 0 ? [...messages] : messages.slice(at + 1);
+    return await historyOfSession(this.app, this, id, after);
   }
 
   async createIn(
@@ -1924,11 +1142,7 @@ export class Sessions {
   }
 
   async close(id: string): Promise<void> {
-    const live = this.live.get(id);
-    const session =
-      live === undefined
-        ? undefined
-        : await this.liveIfAssembled(id, live, this.app.translator.t("它没有 agent 可以停掉"));
+    const session = await this.liveOf(id, this.app.translator.t("它没有 agent 可以停掉"));
     if (session !== undefined) await session.killAndWait();
     this.clearAttendance(id);
   }
@@ -1949,12 +1163,11 @@ export class Sessions {
     for (;;) {
       yield* sessionUpdates(session, id, () => this.asyncTasksOf(id));
 
-      const trip = this.restarting.get(id);
+      const trip = this.runtime.restartingOf(id);
       if (trip !== undefined) await trip.catch(() => undefined);
-      const deletion = this.deleting.get(id);
+      const deletion = this.runtime.deletingOf(id);
       if (deletion !== undefined) await deletion;
-      const live = this.live.get(id);
-      const settled = live === undefined ? undefined : await this.liveIfAssembled(id, live);
+      const settled = await this.liveOf(id);
 
       // 同一个 Session 不算后继
       const next = settled === session ? undefined : settled;
@@ -1984,14 +1197,14 @@ export class Sessions {
     return row;
   }
 
-  private sessionMissing(id: string, message: string): HostError {
+  sessionMissing(id: string, message: string): HostError {
     return new HostError("session-missing", this.app.translator.t(message, { session_id: id }), {
       entity: "session",
       session_id: id,
     });
   }
 
-  private resolvedForRow(
+  resolvedForRow(
     row: SessionRow,
     provider_session_id?: string,
     withReasoning = true,
@@ -2032,40 +1245,6 @@ function changedCellsOf(before: SessionRow, after: SessionRow): string[] {
   if (before.archived_at !== after.archived_at) changed.push("archived_at");
   if (JSON.stringify(before.ext) !== JSON.stringify(after.ext)) changed.push("ext");
   return changed;
-}
-
-const SESSION_SETTLE_BOUND_MS = 1_500;
-
-function within(work: Promise<unknown>, ms: number): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
-    const finish = (): void => {
-      clearTimeout(timer);
-      resolve(true);
-    };
-    const timer = setTimeout(() => resolve(false), ms);
-
-    work.then(finish, finish);
-  });
-}
-
-function unresolvedModel(cause: unknown): "model-unresolved" | undefined {
-  if (!(cause instanceof HostError)) return undefined;
-  return cause.code === "model-missing" || cause.code === "agent-missing"
-    ? "model-unresolved"
-    : undefined;
-}
-
-function refusalOf(cause: unknown): PeerSessionSendRejectReason | undefined {
-  if (!(cause instanceof HostError) && !(cause instanceof AgentError)) return undefined;
-  if (cause.code === "input-paused") return "paused";
-  if (cause.code === "closed") return "dead";
-  return undefined;
-}
-
-function rejectWhyOf(reason: PeerSessionSendRejectReason, t: Translator): string {
-  if (reason === "gone") return t("该会话已不存在");
-  if (reason === "paused") return t("该会话已暂停受理新消息");
-  return t("该会话此时收不了消息");
 }
 
 function readOrThrow(

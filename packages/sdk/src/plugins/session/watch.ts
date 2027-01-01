@@ -1,3 +1,4 @@
+import AsyncQueue from "@ai-zen/async-queue";
 import { z } from "zod";
 
 import type { App } from "../../app/App.js";
@@ -32,27 +33,19 @@ type Queued = { readonly snapshot: SessionView[] } | { readonly session_id: stri
 
 export async function* sessionWatch(app: SessionWatchDeps): AsyncIterable<SessionWatchFrame> {
   const sessions = app.sessions;
-  const queue: Queued[] = [];
-  let notify: (() => void) | undefined;
-
-  const wakeUp = (): void => {
-    const once = notify;
-    notify = undefined;
-    once?.();
-  };
+  const queue = new AsyncQueue<Queued>();
 
   const pending = new Set<string>();
 
-  let snapshotQueued = false;
+  let ready = false;
   let flushQueued = false;
 
   const flush = (): void => {
     flushQueued = false;
-    if (!snapshotQueued || pending.size === 0) return;
+    if (!ready || pending.size === 0) return;
     const batch = [...pending];
     pending.clear();
     for (const session_id of batch) queue.push({ session_id });
-    wakeUp();
   };
 
   const note = (session_id: string): void => {
@@ -75,26 +68,17 @@ export async function* sessionWatch(app: SessionWatchDeps): AsyncIterable<Sessio
       const session = await viewOf(app, row.id);
       if (session !== undefined) snapshot.push(session);
     }
-    queue.unshift({ snapshot });
-    snapshotQueued = true;
+    queue.push({ snapshot });
+    ready = true;
 
     if (pending.size > 0 && !flushQueued) {
       flushQueued = true;
       setImmediate(flush);
     }
 
-    for (;;) {
-      const next = queue.shift();
-      if (next !== undefined) {
-        if ("snapshot" in next) yield { kind: "snapshot", sessions: next.snapshot };
-        else yield await frameOf(next.session_id);
-        continue;
-      }
-      await new Promise<void>((resolve) => {
-        notify = resolve;
-
-        if (queue.length > 0) wakeUp();
-      });
+    for await (const next of queue) {
+      if ("snapshot" in next) yield { kind: "snapshot", sessions: next.snapshot };
+      else yield await frameOf(next.session_id);
     }
   } finally {
     off();

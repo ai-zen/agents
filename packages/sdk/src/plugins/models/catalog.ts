@@ -8,15 +8,27 @@ import type { EndpointRow, ImageModelRow, TextModelRow } from "./records.js";
 export { CATALOG_GROUPS } from "./read.js";
 export type { CatalogGroup } from "./read.js";
 
-export function merged<T extends { readonly id: string }>(
+export function merged<T extends { readonly id?: unknown }>(
   factory: readonly T[],
   user: readonly T[],
 ): T[] {
-  const byId = new Map(user.map((row) => [row.id, row]));
-  const taken = new Set(factory.map((row) => row.id));
+  const idOf = (row: T): string => (typeof row.id === "string" ? row.id : "");
+  const byId = new Map<string, T>();
+  for (const row of user) {
+    const id = idOf(row);
+    if (id !== "") byId.set(id, row);
+  }
+  const taken = new Set<string>();
+  for (const row of factory) {
+    const id = idOf(row);
+    if (id !== "") taken.add(id);
+  }
   return [
-    ...factory.map((row) => byId.get(row.id) ?? row),
-    ...user.filter((row) => !taken.has(row.id)),
+    ...factory.map((row) => byId.get(idOf(row)) ?? row),
+    ...user.filter((row) => {
+      const id = idOf(row);
+      return id !== "" && !taken.has(id);
+    }),
   ];
 }
 
@@ -24,13 +36,7 @@ export function factoryRowsOf(
   factory: FactoryModelsDocument,
   group: CatalogGroup,
 ): readonly Readonly<Record<string, unknown>>[] {
-  const rows =
-    group === "endpoints"
-      ? factory.endpoints
-      : group === "text_models"
-        ? factory.text_models
-        : factory.image_models;
-  return rows.map((row) => row as unknown as Readonly<Record<string, unknown>>);
+  return factory[group].map((row) => row as unknown as Readonly<Record<string, unknown>>);
 }
 
 function factoryRowOf(

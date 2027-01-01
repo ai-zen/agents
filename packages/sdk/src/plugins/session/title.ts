@@ -8,7 +8,7 @@ import { modelById, resolveModel } from "../models/resolveModel.js";
 import { describe } from "../../app/document.js";
 import { HostError } from "../../app/errors.js";
 import type { SessionRow } from "./records.js";
-import { blocksOf } from "./updates.js";
+import { textOfContent } from "./text.js";
 
 export type TitleDeps = Pick<
   App,
@@ -180,9 +180,5 @@ function tidy(text: string): string {
 }
 
 function readText(content: AgentNS.MessageContent | undefined): string {
-  let text = "";
-  for (const block of blocksOf(content)) {
-    if (block.type === "text") text += block.text;
-  }
-  return text;
+  return textOfContent(content);
 }

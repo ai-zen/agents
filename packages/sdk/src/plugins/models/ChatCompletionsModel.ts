@@ -1,8 +1,7 @@
 import { AgentError, AgentNS, type ChatParams, type ReasoningLevel } from "@ai-zen/agents-core";
 
-import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { EndpointModel, parseJsonChunk } from "./EndpointModel.js";
+import { EndpointModel, parseJsonChunk, streamPayloads } from "./EndpointModel.js";
 import type { IRMessage, IRRequest, IRSection, IRTextSection } from "./ir.js";
 
 export type { ModelAssetSource } from "./EndpointModel.js";
@@ -150,16 +149,7 @@ export class ChatCompletionsModel extends EndpointModel {
   }
 
   protected formatParams(params: ChatParams | undefined): Record<string, unknown> {
-    const wire: Record<string, unknown> = {};
-
-    if (params === undefined) return wire;
-    if (params.max_output_tokens !== undefined) wire.max_tokens = params.max_output_tokens;
-    if (params.reasoning_level !== undefined) {
-      Object.assign(wire, this.formatReasoningLevel(params.reasoning_level));
-    }
-    if (params.temperature !== undefined) wire.temperature = params.temperature;
-    if (params.stop !== undefined) wire.stop = params.stop;
-    return wire;
+    return this.commonParams(params, { max: "max_tokens", stop: "stop" });
   }
 
   protected formatReasoningLevel(level: ReasoningLevel): Record<string, unknown> {
@@ -167,10 +157,7 @@ export class ChatCompletionsModel extends EndpointModel {
   }
 
   protected async *formatStream(stream: AsyncIterable<unknown>): AsyncIterable<AgentNS.Delta> {
-    for await (const raw of stream) {
-      const data = (raw as { readonly data?: unknown }).data;
-      if (typeof data !== "string") continue;
-      if (data === "[DONE]") return;
+    for await (const data of streamPayloads(stream)) {
       const delta = readDelta(data, this.t);
       if (delta !== undefined) yield delta;
     }

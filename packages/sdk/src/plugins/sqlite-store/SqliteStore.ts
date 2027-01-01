@@ -19,7 +19,14 @@ import type {
   WorkspacesStore,
 } from "../../store/Store.js";
 import { OPEN_MESSAGE_TEXTS } from "./openMessages.js";
-import type { OpenArgs, OpenValue, WireError, WorkerRequest, WorkerResponse } from "./protocol.js";
+import {
+  ERROR_EXTRA_KEYS,
+  type OpenArgs,
+  type OpenValue,
+  type WireError,
+  type WorkerRequest,
+  type WorkerResponse,
+} from "./protocol.js";
 
 // 测试（vitest）直接跑 TypeScript 源码，旁边没有编译好的 worker.js：起一个很小
 // 的引导脚本，用 Node 自带的类型剥离 + 解析钩子把 worker.ts 的 .js 导入指到 .ts。
@@ -80,7 +87,8 @@ function reviveError(wire: WireError): Error {
   }
   if (typeof wire.stack === "string") error.stack = wire.stack;
   const record = error as unknown as Record<string, unknown>;
-  for (const key of ["details", "issues", "errno", "errcode", "errstr"]) {
+  for (const key of ERROR_EXTRA_KEYS) {
+    if (key === "code" || key === "category") continue;
     if (key in wire) record[key] = (wire as unknown as Record<string, unknown>)[key];
   }
   if (typeof wire.category === "string") record.category = wire.category;
@@ -193,97 +201,80 @@ export class SqliteStore implements Store {
     return await this.serialize(async () => (await this.request(method, args)) as T);
   }
 
-  readonly workspaces: WorkspacesStore = {
-    get: async (id) => await this.invoke("workspaces.get", [id]),
-    byCwd: async (cwd) => await this.invoke("workspaces.byCwd", [cwd]),
-    put: async (row) => await this.invoke("workspaces.put", [row]),
-    list: async () => await this.invoke("workspaces.list", []),
-    delete: async (id) => await this.invoke("workspaces.delete", [id]),
-  };
+  private storeOf<T extends object>(group: string, methods: readonly (keyof T & string)[]): T {
+    const store: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
+    for (const method of methods) {
+      store[method] = async (...args: unknown[]) => await this.invoke(`${group}.${method}`, args);
+    }
+    return store as T;
+  }
 
-  readonly sessions: SessionsStore = {
-    get: async (id) => await this.invoke("sessions.get", [id]),
-    put: async (row) => await this.invoke("sessions.put", [row]),
-    list: async () => await this.invoke("sessions.list", []),
-    listByWorkspace: async (workspace_id) =>
-      await this.invoke("sessions.listByWorkspace", [workspace_id]),
-    delete: async (id) => await this.invoke("sessions.delete", [id]),
-  };
+  readonly workspaces: WorkspacesStore = this.storeOf("workspaces", [
+    "get",
+    "byCwd",
+    "put",
+    "list",
+    "delete",
+  ]);
 
-  readonly sessionTools: SessionToolsStore = {
-    get: async (session_id) => await this.invoke("sessionTools.get", [session_id]),
-    put: async (session_id, tools) => await this.invoke("sessionTools.put", [session_id, tools]),
-    delete: async (session_id) => await this.invoke("sessionTools.delete", [session_id]),
-  };
+  readonly sessions: SessionsStore = this.storeOf("sessions", [
+    "get",
+    "put",
+    "list",
+    "listByWorkspace",
+    "delete",
+  ]);
 
-  readonly sessionMessages: SessionMessagesStore = {
-    upsert: async (session_id, message) =>
-      await this.invoke("sessionMessages.upsert", [session_id, message]),
-    get: async (id) => await this.invoke("sessionMessages.get", [id]),
-    listBySession: async (session_id, options) =>
-      await this.invoke("sessionMessages.listBySession", [session_id, options]),
-    window: async (session_id, message_id, options) =>
-      await this.invoke("sessionMessages.window", [session_id, message_id, options]),
-    insertAfter: async (session_id, afterId, messages) =>
-      await this.invoke("sessionMessages.insertAfter", [session_id, afterId, messages]),
-    reassign: async (from_session_id, to_session_id, options) =>
-      await this.invoke("sessionMessages.reassign", [from_session_id, to_session_id, options]),
-    byKey: async (session_id, key) => await this.invoke("sessionMessages.byKey", [session_id, key]),
-    delete: async (id) => await this.invoke("sessionMessages.delete", [id]),
-    deleteBySession: async (session_id) =>
-      await this.invoke("sessionMessages.deleteBySession", [session_id]),
-  };
+  readonly sessionTools: SessionToolsStore = this.storeOf("sessionTools", ["get", "put", "delete"]);
 
-  readonly sessionInbox: SessionInboxStore = {
-    insert: async (session_id, entry) =>
-      await this.invoke("sessionInbox.insert", [session_id, entry]),
-    listBySession: async (session_id) =>
-      await this.invoke("sessionInbox.listBySession", [session_id]),
-    delete: async (id) => await this.invoke("sessionInbox.delete", [id]),
-    clear: async (session_id) => await this.invoke("sessionInbox.clear", [session_id]),
-  };
+  readonly sessionMessages: SessionMessagesStore = this.storeOf("sessionMessages", [
+    "upsert",
+    "get",
+    "listBySession",
+    "window",
+    "insertAfter",
+    "reassign",
+    "byKey",
+    "delete",
+    "deleteBySession",
+  ]);
 
-  readonly notices: NoticesStore = {
-    put: async (row) => await this.invoke("notices.put", [row]),
-    get: async (id) => await this.invoke("notices.get", [id]),
-    list: async () => await this.invoke("notices.list", []),
-    listBySession: async (session_id) => await this.invoke("notices.listBySession", [session_id]),
-    delete: async (id) => await this.invoke("notices.delete", [id]),
-    clear: async () => await this.invoke("notices.clear", []),
-    clearBySession: async (session_id) => await this.invoke("notices.clearBySession", [session_id]),
-  };
+  readonly sessionInbox: SessionInboxStore = this.storeOf("sessionInbox", [
+    "insert",
+    "listBySession",
+    "delete",
+    "clear",
+  ]);
 
-  readonly schedules: SchedulesStore = {
-    get: async (id) => await this.invoke("schedules.get", [id]),
-    put: async (row) => await this.invoke("schedules.put", [row]),
-    list: async () => await this.invoke("schedules.list", []),
-    delete: async (id) => await this.invoke("schedules.delete", [id]),
-  };
+  readonly notices: NoticesStore = this.storeOf("notices", [
+    "put",
+    "get",
+    "list",
+    "listBySession",
+    "delete",
+    "clear",
+    "clearBySession",
+  ]);
 
-  readonly assets: AssetsStore = {
-    get: async (id) => await this.invoke("assets.get", [id]),
-    put: async (row) => await this.invoke("assets.put", [row]),
-    delete: async (id) => await this.invoke("assets.delete", [id]),
-    list: async () => await this.invoke("assets.list", []),
-    putFile: async (asset_id, endpoint_id, fileId) =>
-      await this.invoke("assets.putFile", [asset_id, endpoint_id, fileId]),
-    fileIdOf: async (asset_id, endpoint_id) =>
-      await this.invoke("assets.fileIdOf", [asset_id, endpoint_id]),
-  };
+  readonly schedules: SchedulesStore = this.storeOf("schedules", ["get", "put", "list", "delete"]);
 
-  readonly credentials: CredentialsStore = {
-    put: async (row) => await this.invoke("credentials.put", [row]),
-    get: async (id) => await this.invoke("credentials.get", [id]),
-    byDigest: async (digest) => await this.invoke("credentials.byDigest", [digest]),
-    list: async () => await this.invoke("credentials.list", []),
-  };
+  readonly assets: AssetsStore = this.storeOf("assets", [
+    "get",
+    "put",
+    "delete",
+    "list",
+    "putFile",
+    "fileIdOf",
+  ]);
 
-  readonly search: SearchStore = {
-    messages: async (keyword, within, limit) =>
-      await this.invoke("search.messages", [keyword, within, limit]),
-    sessions: async (keyword, workspace_id, limit) =>
-      await this.invoke("search.sessions", [keyword, workspace_id, limit]),
-  };
+  readonly credentials: CredentialsStore = this.storeOf("credentials", [
+    "put",
+    "get",
+    "byDigest",
+    "list",
+  ]);
+
+  readonly search: SearchStore = this.storeOf("search", ["messages", "sessions"]);
 
   async batch<T>(work: () => Promise<T>): Promise<T> {
     if (this.batchContext.getStore() === true) {

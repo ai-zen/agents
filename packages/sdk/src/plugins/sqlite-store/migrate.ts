@@ -69,6 +69,20 @@ export interface SchemaMigrationReport {
   readonly tables: Readonly<Record<string, number>>;
 }
 
+export function inTransaction<T>(db: DatabaseSync, work: () => T, begin = "BEGIN IMMEDIATE"): T {
+  db.exec(begin);
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (cause) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {}
+    throw cause;
+  }
+}
+
 function migrateSessionPayload(payload: Readonly<Record<string, unknown>>): MigratedRecord {
   const top = renameLegacyKeys(payload, SESSION_LEGACY_KEYS);
   let value = top.value;
@@ -225,37 +239,22 @@ export function migrateSchema(
 }
 
 function migrateSchema10To11(db: DatabaseSync, targetVersion: number): void {
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  inTransaction(db, () => {
     db.exec(PERFORMANCE_INDEXES_SQL);
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(targetVersion));
-    db.exec("COMMIT");
-  } catch (cause) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {}
-    throw cause;
-  }
+  });
 }
 
 function migrateSchema9To10(db: DatabaseSync, targetVersion: number): number {
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  return inTransaction(db, () => {
     db.exec(SCHEDULES_TABLE_SQL);
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(targetVersion));
-    db.exec("COMMIT");
     return 0;
-  } catch (cause) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {}
-    throw cause;
-  }
+  });
 }
 
 function migrateSchema8To9(db: DatabaseSync, targetVersion: number): number {
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  return inTransaction(db, () => {
     const rows = db.prepare("SELECT id, payload FROM sessions ORDER BY rowid").all();
     const update = db.prepare("UPDATE sessions SET payload = ? WHERE id = ?");
     let count = 0;
@@ -277,14 +276,8 @@ function migrateSchema8To9(db: DatabaseSync, targetVersion: number): number {
       count += 1;
     }
     db.prepare("UPDATE meta SET value = ? WHERE key = 'schema_version'").run(String(targetVersion));
-    db.exec("COMMIT");
     return count;
-  } catch (cause) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {}
-    throw cause;
-  }
+  });
 }
 
 function autoHandoffModeOf(flag: boolean, payload: Readonly<Record<string, unknown>>): string {
@@ -300,8 +293,7 @@ export function migrateSchema7To8(
   targetVersion: number,
 ): SchemaMigrationReport {
   db.exec("PRAGMA foreign_keys = OFF");
-  db.exec("BEGIN IMMEDIATE");
-  try {
+  return inTransaction(db, () => {
     for (const trigger of LEGACY_TRIGGERS) db.exec(`DROP TRIGGER IF EXISTS "${trigger}"`);
     db.exec("DROP TABLE IF EXISTS session_messages_fts");
     for (const index of LEGACY_INDEXES) db.exec(`DROP INDEX IF EXISTS "${index}"`);
@@ -340,14 +332,8 @@ export function migrateSchema7To8(
 
     for (const table of moved) db.exec(`DROP TABLE "${legacyNameOf(table)}"`);
 
-    db.exec("COMMIT");
     return { tables };
-  } catch (cause) {
-    try {
-      db.exec("ROLLBACK");
-    } catch {}
-    throw cause;
-  }
+  });
 }
 
 function copySessionTools(db: DatabaseSync): number {

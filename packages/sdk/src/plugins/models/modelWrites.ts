@@ -1,22 +1,11 @@
 import { REASONING_LEVELS } from "@ai-zen/agents-core";
 
-import { asArray, asRecord, textOf } from "../../app/document.js";
+import { asArray, textOf } from "../../app/document.js";
+import { endpointIdOf, findById, idOf, removeById, replaceById, rowsOf } from "./writeHelpers.js";
 import type { FactoryModelsDocument, FactorySettingsDocument } from "../../app/seed.js";
 import { HostError } from "../../app/errors.js";
 import type { Translator } from "../../app/translator/index.js";
 import type { ConfigPatch } from "./endpointWrites.js";
-
-function rowsOf(value: unknown): readonly Record<string, unknown>[] {
-  return asArray(value).map((row) => asRecord(row));
-}
-
-function idOf(row: Record<string, unknown>): string | undefined {
-  return textOf(row.id);
-}
-
-function endpointIdOf(row: Record<string, unknown>): string | undefined {
-  return textOf(row.endpoint_id);
-}
 
 function isCatalogEndpoint(
   factory: FactoryModelsDocument,
@@ -28,7 +17,7 @@ function isCatalogEndpoint(
 
 function hasEndpoint(document: Record<string, unknown>, endpoint_id: string | undefined): boolean {
   if (endpoint_id === undefined) return false;
-  return rowsOf(document.endpoints).some((row) => idOf(row) === endpoint_id);
+  return findById(rowsOf(document.endpoints), endpoint_id) !== undefined;
 }
 
 export function createModel(
@@ -70,7 +59,7 @@ export function updateModel(
   t: Translator,
 ): ConfigPatch {
   const models = rowsOf(document.text_models);
-  const found = models.find((row) => idOf(row) === id);
+  const found = findById(models, id);
   if (found === undefined) throw modelNotFound(id, t);
 
   const patch: Record<string, unknown> = { ...change };
@@ -84,7 +73,7 @@ export function updateModel(
   assertUserEndpoint(factory, endpointIdOf(next), t("指向出厂端点"), t);
 
   assertTextModelWritable(document, next, t);
-  return { text_models: models.map((row) => (idOf(row) === id ? next : row)) };
+  return { text_models: replaceById(models, id, next) };
 }
 
 export function removeModel(
@@ -95,12 +84,12 @@ export function removeModel(
   t: Translator,
 ): ConfigPatch {
   const models = rowsOf(document.text_models);
-  const removed = models.find((row) => idOf(row) === id);
+  const removed = findById(models, id);
   if (removed === undefined) throw modelNotFound(id, t);
   assertUserEndpoint(factory, endpointIdOf(removed), t("删除"), t);
 
   const removedEndpointId = endpointIdOf(removed);
-  const remaining = models.filter((row) => idOf(row) !== id);
+  const remaining = removeById(models, id);
 
   const replacement = remaining.find((row) => endpointIdOf(row) === removedEndpointId);
   const replacementId = replacement === undefined ? undefined : idOf(replacement);
@@ -122,7 +111,7 @@ export function resetModel(
   t: Translator,
 ): ConfigPatch {
   const models = rowsOf(document.text_models);
-  const found = models.find((row) => idOf(row) === id);
+  const found = findById(models, id);
   if (found === undefined) throw modelNotFound(id, t);
 
   const definition = factory.text_models.find((row) => row.id === id);
@@ -147,7 +136,7 @@ export function resetModel(
 
   const next: Record<string, unknown> = { ...definition };
   assertEndpointExists(document, definition.endpoint_id, t);
-  return { text_models: models.map((row) => (idOf(row) === id ? next : row)) };
+  return { text_models: replaceById(models, id, next) };
 }
 
 export function createImageModel(
@@ -165,7 +154,7 @@ export function createImageModel(
   }
 
   const image_models = rowsOf(document.image_models);
-  if (image_models.some((row) => idOf(row) === id)) {
+  if (findById(image_models, id) !== undefined) {
     throw new HostError("image-model-exists", t("已存在 id 为「{id}」的图片模型", { id }), {
       entity: "imageModel",
       image_model_id: id,
@@ -184,7 +173,7 @@ export function updateImageModel(
   t: Translator,
 ): ConfigPatch {
   const image_models = rowsOf(document.image_models);
-  const found = image_models.find((row) => idOf(row) === id);
+  const found = findById(image_models, id);
   if (found === undefined) throw imageModelNotFound(id, t);
 
   const patch: Record<string, unknown> = { ...change };
@@ -195,22 +184,21 @@ export function updateImageModel(
 
   const next: Record<string, unknown> = { ...found, ...patch };
   assertImageEndpoint(document, next, t);
-  return { image_models: image_models.map((row) => (idOf(row) === id ? next : row)) };
+  return { image_models: replaceById(image_models, id, next) };
 }
 
 export function removeImageModel(
-  factory: FactoryModelsDocument,
   defaults: FactorySettingsDocument,
   document: Record<string, unknown>,
   id: string,
   t: Translator,
 ): ConfigPatch {
   const image_models = rowsOf(document.image_models);
-  const removed = image_models.find((row) => idOf(row) === id);
+  const removed = findById(image_models, id);
   if (removed === undefined) throw imageModelNotFound(id, t);
 
   const removedEndpointId = endpointIdOf(removed);
-  const remaining = image_models.filter((row) => idOf(row) !== id);
+  const remaining = removeById(image_models, id);
   const replacement = remaining.find((row) => endpointIdOf(row) === removedEndpointId);
 
   const patch: Record<string, unknown> = { image_models: remaining };
@@ -314,7 +302,6 @@ function assertImageEndpoint(
     { entity: "imageModel", endpoint_id },
   );
 }
-
 
 function isReasoningLevel(level: string): boolean {
   return REASONING_LEVELS.some((known) => known === level);

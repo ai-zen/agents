@@ -1,16 +1,9 @@
 import { asArray, asRecord, textOf } from "../../app/document.js";
+import { findById, findIndexById, idOf, removeById, replaceById, rowsOf } from "./writeHelpers.js";
 import { HostError } from "../../app/errors.js";
 import type { Translator } from "../../app/translator/index.js";
 
 export type ConfigPatch = Readonly<Record<string, unknown>>;
-
-function endpointsOf(document: Record<string, unknown>): readonly Record<string, unknown>[] {
-  return asArray(document.endpoints).map((row) => asRecord(row));
-}
-
-function idOf(row: Record<string, unknown>): string | undefined {
-  return textOf(row.id);
-}
 
 export function createEndpoint(
   document: Record<string, unknown>,
@@ -26,8 +19,8 @@ export function createEndpoint(
     );
   }
 
-  const endpoints = endpointsOf(document);
-  if (endpoints.some((row) => idOf(row) === id)) {
+  const endpoints = rowsOf(document.endpoints);
+  if (findById(endpoints, id) !== undefined) {
     throw new HostError("endpoint-exists", t("已存在 id 为「{id}」的端点", { id }), {
       entity: "endpoint",
       endpoint_id: id,
@@ -43,8 +36,8 @@ export function updateEndpoint(
   change: Record<string, unknown>,
   t: Translator,
 ): ConfigPatch {
-  const endpoints = endpointsOf(document);
-  const index = endpoints.findIndex((row) => idOf(row) === id);
+  const endpoints = rowsOf(document.endpoints);
+  const index = findIndexById(endpoints, id);
   if (index < 0) throw notFound(id, t);
 
   const patch: Record<string, unknown> = { ...change };
@@ -62,7 +55,7 @@ export function updateEndpoint(
   const next = { ...endpoints[index], ...patch };
   const firstModel = firstKeyDefaultModel(document, id, change.api_key);
   return {
-    endpoints: endpoints.map((row, at) => (at === index ? next : row)),
+    endpoints: replaceById(endpoints, id, next),
     ...(firstModel === undefined ? {} : { default_model: firstModel }),
   };
 }
@@ -72,7 +65,7 @@ export function removeEndpoint(
   id: string,
   t: Translator,
 ): ConfigPatch {
-  const endpoints = endpointsOf(document);
+  const endpoints = rowsOf(document.endpoints);
   if (!endpoints.some((row) => idOf(row) === id)) throw notFound(id, t);
 
   const models = idsOn(document.text_models, id);
@@ -96,7 +89,7 @@ export function removeEndpoint(
     );
   }
 
-  return { endpoints: endpoints.filter((row) => idOf(row) !== id) };
+  return { endpoints: removeById(endpoints, id) };
 }
 
 function firstKeyDefaultModel(

@@ -30,16 +30,10 @@ export function createSessionNoticePort(
 ): McpTaskNoticePort {
   return {
     async deliver(session_id, notice) {
-      const live = sessions.get(session_id);
-
-      const session =
-        live === undefined
-          ? undefined
-          : await sessions.liveIfAssembled(
-              session_id,
-              live,
-              t("它的任务通知无法送达（没有收下它的一方）"),
-            );
+      const session = await sessions.liveOf(
+        session_id,
+        t("它的任务通知无法送达（没有收下它的一方）"),
+      );
 
       if (session === undefined) {
         log.warn(

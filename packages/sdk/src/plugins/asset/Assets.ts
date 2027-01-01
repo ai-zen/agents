@@ -215,17 +215,12 @@ export class Assets {
   }
 
   async listBySession(session_id: string): Promise<AssetRow[]> {
-    const ids = new Set<string>();
-    for (const message of await this.app.store.sessionMessages.listBySession(session_id)) {
-      for (const asset_id of assetIdsOf(blocksOf(message.content))) ids.add(asset_id);
-    }
-    const live = this.app.sessions.get(session_id);
-    const session =
-      live === undefined ? undefined : await this.app.sessions.liveIfAssembled(session_id, live);
+    const ids = new Set(
+      assetIdsOfMessages(await this.app.store.sessionMessages.listBySession(session_id)),
+    );
+    const session = await this.app.sessions.liveOf(session_id);
     if (session !== undefined) {
-      for (const message of session.agent.messages) {
-        for (const asset_id of assetIdsOf(blocksOf(message.content))) ids.add(asset_id);
-      }
+      for (const asset_id of assetIdsOfMessages(session.agent.messages)) ids.add(asset_id);
     }
 
     const rows: AssetRow[] = [];
@@ -284,6 +279,16 @@ export function assetIdsOf(content: readonly AgentNS.MessageContentSection[]): s
   const ids = new Set<string>();
   for (const block of content) {
     if (block.type === "asset") ids.add(block.asset_id);
+  }
+  return [...ids];
+}
+
+export function assetIdsOfMessages(
+  messages: readonly { readonly content?: AgentNS.MessageContent }[],
+): string[] {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const asset_id of assetIdsOf(blocksOf(message.content))) ids.add(asset_id);
   }
   return [...ids];
 }

@@ -22,16 +22,10 @@ export class CrashPlugin implements Plugin {
       const session_id = textOf(event.session_id);
       if (session_id === undefined) return;
 
-      const live = app.sessions.get(session_id);
-      if (live === undefined) return;
-
-      void app.sessions
-        .liveIfAssembled(session_id, live, "它的错误现场无法写入")
-        .then((session) => {
-          if (session !== undefined)
-            return captured(app, session_id, session.agent.messages, event);
-          return undefined;
-        });
+      void app.sessions.liveOf(session_id, "它的错误现场无法写入").then((session) => {
+        if (session !== undefined) return captured(app, session_id, session.agent.messages, event);
+        return undefined;
+      });
     });
   }
 }

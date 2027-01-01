@@ -1,8 +1,13 @@
 import { AgentError, AgentNS, type ChatParams, type ReasoningLevel } from "@ai-zen/agents-core";
 
-import { describe } from "../../app/document.js";
 import type { Translator } from "../../app/translator/index.js";
-import { EndpointModel, parseJsonChunk, plainTextOf, slotOf } from "./EndpointModel.js";
+import {
+  EndpointModel,
+  parseJsonChunk,
+  plainTextOf,
+  slotOf,
+  streamPayloads,
+} from "./EndpointModel.js";
 import type { IRMessage, IRRequest, IRSection } from "./ir.js";
 
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -82,19 +87,11 @@ export class MessagesModel extends EndpointModel {
   }
 
   protected formatParams(params: ChatParams | undefined): Record<string, unknown> {
-    const wire: Record<string, unknown> = {
-      max_tokens:
-        params?.max_output_tokens ??
-        this.declaration.max_output_tokens ??
-        DEFAULT_MAX_OUTPUT_TOKENS,
-    };
-    if (params === undefined) return wire;
-    if (params.reasoning_level !== undefined) {
-      Object.assign(wire, this.formatReasoningLevel(params.reasoning_level));
-    }
-    if (params.temperature !== undefined) wire.temperature = params.temperature;
-    if (params.stop !== undefined) wire.stop_sequences = params.stop;
-    return wire;
+    return this.commonParams(params, {
+      max: "max_tokens",
+      stop: "stop_sequences",
+      maxFallback: this.declaration.max_output_tokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+    });
   }
 
   protected formatReasoningLevel(level: ReasoningLevel): Record<string, unknown> {
@@ -199,10 +196,7 @@ export class MessagesModel extends EndpointModel {
     const slots = new Map<number, number>();
     const usage: WireUsage = {};
 
-    for await (const raw of stream) {
-      const data = (raw as { readonly data?: unknown }).data;
-      if (typeof data !== "string") continue;
-      if (data === "[DONE]") return;
+    for await (const data of streamPayloads(stream)) {
       const event = parseJsonChunk<WireEvent>(data, this.t);
 
       switch (event.type) {

@@ -187,7 +187,7 @@ export async function commitSwap(app: SwapDeps, input: SwapInput): Promise<SwapO
     app.log.warn(
       app.translator.t("无法宣布会话「{session_id}」的记忆换班：{why}", {
         session_id,
-        why: cause instanceof Error ? cause.message : String(cause),
+        why: describe(cause),
       }),
     );
   }

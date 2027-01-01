@@ -1,3 +1,4 @@
+import AsyncQueue from "@ai-zen/async-queue";
 import { z } from "zod";
 
 import { AgentError, AgentNS } from "@ai-zen/agents-core";
@@ -9,6 +10,8 @@ import { noticeRowSchema } from "../notice/records.js";
 import type { InboxEntry } from "../../store/Store.js";
 import type { RowCells } from "../../app/Rows.js";
 import type { Log } from "../../app/ports.js";
+import { describe } from "../../app/document.js";
+import { SubscriptionBag } from "./subscriptions.js";
 
 import { sessionViewSchema, sessionViewOf, type SessionRow } from "./records.js";
 import type { Session } from "./Session.js";
@@ -225,11 +228,216 @@ export function sessionFrameOf(
     };
   } catch (cause) {
     log.warn(
-      `Cannot announce the end of the update stream of session "${session_id}": ${
-        cause instanceof Error ? cause.message : String(cause)
-      }`,
+      `Cannot announce the end of the update stream of session "${session_id}": ${describe(cause)}`,
     );
     return undefined;
+  }
+}
+
+class UpdatePublisher {
+  private readonly queue = new AsyncQueue<SessionUpdateFrame>();
+
+  private readonly bag = new SubscriptionBag();
+
+  private stopReason: StopReason | undefined;
+
+  private reported: AgentNS.AgentState | undefined;
+
+  private readonly pendingWhole = new Set<AgentNS.Message>();
+
+  private wholeFlushQueued = false;
+
+  private inboxFlushQueued = false;
+
+  constructor(
+    private readonly session: Session,
+    private readonly session_id: string,
+    private readonly asyncTasksOf: () => readonly AsyncTaskRow[],
+  ) {
+    this.subscribe();
+    this.seed();
+  }
+
+  frames(): AsyncIterable<SessionUpdateFrame> {
+    return this.queue;
+  }
+
+  dispose(): void {
+    this.bag.dispose();
+  }
+
+  private send(update: SessionUpdate): void {
+    this.queue.push({ session_id: this.session_id, update });
+  }
+
+  private sendState(update: StateUpdatePayload): void {
+    if (this.reported === update.state) return;
+    this.reported = update.state;
+    this.send({ sessionUpdate: "state_update", ...update });
+  }
+
+  private sendWorking(): void {
+    this.sendState({ state: "working" });
+  }
+
+  private sendPending(): void {
+    this.sendState({ state: "pending" });
+  }
+
+  private sendIdle(reason: StopReason | undefined, error?: SessionError): void {
+    if (error !== undefined) {
+      this.sendState({ state: "idle", stopReason: "error", error });
+      return;
+    }
+    this.sendState({ state: "idle", stopReason: reason });
+  }
+
+  private sendWholeSoon(message: AgentNS.Message): void {
+    this.pendingWhole.add(message);
+    if (this.wholeFlushQueued) return;
+    this.wholeFlushQueued = true;
+    queueMicrotask(() => {
+      this.wholeFlushQueued = false;
+      const batch = [...this.pendingWhole];
+      this.pendingWhole.clear();
+
+      for (const message of batch) this.send({ sessionUpdate: "agent_message", message });
+    });
+  }
+
+  private sendMessage(message: AgentNS.Message): void {
+    this.send({ sessionUpdate: "agent_message", message });
+  }
+
+  private noteInboxChange(): void {
+    if (this.inboxFlushQueued) return;
+    this.inboxFlushQueued = true;
+    setImmediate(() => {
+      this.inboxFlushQueued = false;
+
+      void this.session
+        .inboxEntries()
+        .then((entries) => {
+          this.send({ sessionUpdate: "_inbox", entries });
+        })
+        .catch(() => undefined);
+    });
+  }
+
+  private sendPaused(side: "input" | "output"): void {
+    this.send({
+      sessionUpdate: "_paused",
+      side,
+      paused:
+        side === "input"
+          ? this.session.agent.isInboxInputPaused
+          : this.session.agent.isInboxOutputPaused,
+    });
+  }
+
+  private noteTurnReason(message: AgentNS.Message): void {
+    this.stopReason = stopReasonOf(message);
+  }
+
+  private seed(): void {
+    const agent = this.session.agent;
+    if (agent.state === "working") this.sendWorking();
+    else if (agent.state === "pending") this.sendPending();
+    else this.sendIdle(undefined);
+    this.send({ sessionUpdate: "_async_tasks", tasks: [...this.asyncTasksOf()] });
+  }
+
+  private subscribe(): void {
+    const agent = this.session.agent;
+
+    this.bag.add(
+      agent.on("delta", ({ chunk, answer }) => {
+        const reasoning = (chunk as AgentNS.Delta | undefined)?.reasoning?.text;
+        if (reasoning !== undefined && reasoning !== "") {
+          this.send({
+            sessionUpdate: "agent_thought_chunk",
+            message_id: answer.id,
+            content: { type: "text", text: reasoning },
+          });
+        }
+        const text = textOfChunk(chunk);
+
+        if (text !== undefined) {
+          this.send({
+            sessionUpdate: "agent_message_chunk",
+            message_id: answer.id,
+            content: { type: "text", text },
+          });
+        }
+        if (carriesWholeMessage(chunk)) this.sendWholeSoon(answer);
+      }),
+    );
+
+    this.bag.add(
+      agent.on("request-open", ({ answer }) => {
+        this.send({ sessionUpdate: "_request_open", message_id: answer.id });
+      }),
+    );
+
+    this.bag.add(agent.on("inbox-added", () => this.noteInboxChange()));
+    this.bag.add(agent.on("inbox-taken", () => this.noteInboxChange()));
+    this.bag.add(agent.on("inbox-cleared", () => this.noteInboxChange()));
+
+    this.bag.add(agent.on("inbox-input-paused", () => this.sendPaused("input")));
+    this.bag.add(agent.on("inbox-input-resumed", () => this.sendPaused("input")));
+    this.bag.add(agent.on("inbox-output-paused", () => this.sendPaused("output")));
+    this.bag.add(agent.on("inbox-output-resumed", () => this.sendPaused("output")));
+
+    this.bag.add(
+      agent.on("message-added", ({ message }) => {
+        if (message.role === AgentNS.Role.User) {
+          this.send({ sessionUpdate: "user_message", message });
+          return;
+        }
+        this.sendMessage(message);
+      }),
+    );
+
+    this.bag.add(
+      agent.on("message-changed", ({ message }) => {
+        if (message.role === AgentNS.Role.Assistant) this.noteTurnReason(message);
+        this.sendMessage(message);
+      }),
+    );
+
+    this.bag.add(
+      agent.on("response-finished", ({ answer }) => {
+        this.sendMessage(answer);
+      }),
+    );
+
+    this.bag.add(
+      agent.on("working", () => {
+        this.stopReason = undefined;
+        this.sendWorking();
+      }),
+    );
+    this.bag.add(agent.on("pending", () => this.sendPending()));
+    this.bag.add(agent.on("idle", () => this.sendIdle(undefined)));
+
+    this.bag.add(
+      this.session.onTurnEnded((failure) => {
+        if (failure === undefined) {
+          this.sendIdle(this.stopReason ?? "end_turn");
+          return;
+        }
+
+        this.sendIdle("error", errorOf(failure));
+      }),
+    );
+
+    this.bag.add(
+      this.session.onClosed(() => {
+        this.queue.done();
+      }),
+    );
+
+    this.bag.add(this.session.onUpdate((update) => this.send(update)));
   }
 }
 
@@ -238,202 +446,10 @@ export async function* sessionUpdates(
   session_id: string,
   asyncTasksOf: () => readonly AsyncTaskRow[],
 ): AsyncIterable<SessionUpdateFrame> {
-  const agent = session.agent;
-  const queue: SessionUpdateFrame[] = [];
-  let notify: (() => void) | undefined;
-  let closed = false;
-
-  let stopReason: StopReason | undefined;
-
-  let reported: AgentNS.AgentState | undefined;
-
-  const wakeUp = (): void => {
-    const once = notify;
-    notify = undefined;
-    once?.();
-  };
-
-  const send = (update: SessionUpdate): void => {
-    queue.push({ session_id, update });
-    wakeUp();
-  };
-
-  const sendState = (update: StateUpdatePayload): void => {
-    if (reported === update.state) return;
-    reported = update.state;
-    send({ sessionUpdate: "state_update", ...update });
-  };
-
-  const sendWorking = (): void => {
-    sendState({ state: "working" });
-  };
-
-  const sendPending = (): void => {
-    sendState({ state: "pending" });
-  };
-
-  const noteTurnReason = (message: AgentNS.Message): void => {
-    stopReason = stopReasonOf(message);
-  };
-
-  const sendIdle = (reason: StopReason | undefined, error?: SessionError): void => {
-    if (error !== undefined) {
-      sendState({ state: "idle", stopReason: "error", error });
-      return;
-    }
-    sendState({ state: "idle", stopReason: reason });
-  };
-
-  const pendingWhole = new Set<AgentNS.Message>();
-  let wholeFlushQueued = false;
-  const sendWholeSoon = (message: AgentNS.Message): void => {
-    pendingWhole.add(message);
-    if (wholeFlushQueued) return;
-    wholeFlushQueued = true;
-    queueMicrotask(() => {
-      wholeFlushQueued = false;
-      const batch = [...pendingWhole];
-      pendingWhole.clear();
-
-      for (const message of batch) send({ sessionUpdate: "agent_message", message });
-    });
-  };
-
-  const offDelta = agent.on("delta", ({ chunk, answer }) => {
-    const reasoning = (chunk as AgentNS.Delta | undefined)?.reasoning?.text;
-    if (reasoning !== undefined && reasoning !== "") {
-      send({
-        sessionUpdate: "agent_thought_chunk",
-        message_id: answer.id,
-        content: { type: "text", text: reasoning },
-      });
-    }
-    const text = textOfChunk(chunk);
-
-    if (text !== undefined) {
-      send({
-        sessionUpdate: "agent_message_chunk",
-        message_id: answer.id,
-        content: { type: "text", text },
-      });
-    }
-    if (carriesWholeMessage(chunk)) sendWholeSoon(answer);
-  });
-
-  const offRequestOpen = agent.on("request-open", ({ answer }) => {
-    send({ sessionUpdate: "_request_open", message_id: answer.id });
-  });
-
-  let inboxFlushQueued = false;
-  const noteInboxChange = (): void => {
-    if (inboxFlushQueued) return;
-    inboxFlushQueued = true;
-    setImmediate(() => {
-      inboxFlushQueued = false;
-
-      void session
-        .inboxEntries()
-        .then((entries) => send({ sessionUpdate: "_inbox", entries }))
-        .catch(() => undefined);
-    });
-  };
-  const offInboxAdded = agent.on("inbox-added", noteInboxChange);
-  const offInboxTaken = agent.on("inbox-taken", noteInboxChange);
-  const offInboxCleared = agent.on("inbox-cleared", noteInboxChange);
-
-  const sendPaused = (side: "input" | "output"): void => {
-    send({
-      sessionUpdate: "_paused",
-      side,
-      paused: side === "input" ? agent.isInboxInputPaused : agent.isInboxOutputPaused,
-    });
-  };
-  const offInputPaused = agent.on("inbox-input-paused", () => sendPaused("input"));
-  const offInputResumed = agent.on("inbox-input-resumed", () => sendPaused("input"));
-  const offOutputPaused = agent.on("inbox-output-paused", () => sendPaused("output"));
-  const offOutputResumed = agent.on("inbox-output-resumed", () => sendPaused("output"));
-
-  const sendMessage = (message: AgentNS.Message): void => {
-    send({ sessionUpdate: "agent_message", message });
-  };
-
-  const offMessageAdded = agent.on("message-added", ({ message }) => {
-    if (message.role === AgentNS.Role.User) {
-      send({ sessionUpdate: "user_message", message });
-      return;
-    }
-    sendMessage(message);
-  });
-
-  const offMessageChanged = agent.on("message-changed", ({ message }) => {
-    if (message.role === AgentNS.Role.Assistant) noteTurnReason(message);
-    sendMessage(message);
-  });
-
-  const offResponseFinished = agent.on("response-finished", ({ answer }) => {
-    sendMessage(answer);
-  });
-
-  const offWorking = agent.on("working", () => {
-    stopReason = undefined;
-    sendWorking();
-  });
-  const offPending = agent.on("pending", sendPending);
-  const offIdle = agent.on("idle", () => sendIdle(undefined));
-
-  const offBatch = session.onTurnEnded((failure) => {
-    if (failure === undefined) {
-      sendIdle(stopReason ?? "end_turn");
-      return;
-    }
-
-    sendIdle("error", errorOf(failure));
-  });
-
-  const offClosed = session.onClosed(() => {
-    closed = true;
-    wakeUp();
-  });
-
-  const offUpdate = session.onUpdate(send);
-
-  if (agent.state === "working") sendWorking();
-  else if (agent.state === "pending") sendPending();
-  else sendIdle(undefined);
-  send({ sessionUpdate: "_async_tasks", tasks: [...asyncTasksOf()] });
-
+  const publisher = new UpdatePublisher(session, session_id, asyncTasksOf);
   try {
-    for (;;) {
-      const next = queue.shift();
-      if (next !== undefined) {
-        yield next;
-        continue;
-      }
-      if (closed) break;
-      await new Promise<void>((resolve) => {
-        notify = resolve;
-
-        if (queue.length > 0 || closed) wakeUp();
-      });
-    }
+    for await (const frame of publisher.frames()) yield frame;
   } finally {
-    offDelta();
-    offRequestOpen();
-    offInboxAdded();
-    offInboxTaken();
-    offInboxCleared();
-    offInputPaused();
-    offInputResumed();
-    offOutputPaused();
-    offOutputResumed();
-    offMessageAdded();
-    offMessageChanged();
-    offResponseFinished();
-    offWorking();
-    offPending();
-    offIdle();
-    offBatch();
-    offClosed();
-    offUpdate();
+    publisher.dispose();
   }
 }

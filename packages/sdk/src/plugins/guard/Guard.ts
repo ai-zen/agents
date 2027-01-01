@@ -3,9 +3,8 @@ import type { Agent } from "@ai-zen/agents-core";
 import type { App } from "../../app/App.js";
 import { thresholdsOf, type ThresholdsDeps } from "../handoff/thresholds.js";
 import { type SessionWireRow, sessionWireRowOf } from "../session/records.js";
-import { lastPromptTokens } from "../session/usage.js";
 import { DEFAULT_GUARD_LINE } from "./cells.js";
-import { blockedSentence } from "./hardLine.js";
+import { blockedSentence, reachedGuard } from "./hardLine.js";
 import type { NoticeRow } from "../notice/records.js";
 
 export const GUARD_BLOCKED_NOTICE_CODE = "guard-blocked";
@@ -35,10 +34,8 @@ export class Guard {
         })
       ).guard ?? DEFAULT_GUARD_LINE;
 
-    const used = lastPromptTokens(agent.messages);
+    const used = reachedGuard(agent, line);
     if (used === undefined) return undefined;
-
-    if (used < line) return undefined;
 
     const sentence = blockedSentence(
       this.app.translator.at({
