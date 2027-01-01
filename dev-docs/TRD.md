@@ -59,7 +59,8 @@
 - **业务在服务里**：拿参数、调服务、返结果；有分支、有编排、好几步的都在服务那边（比如 `Sessions.open` / `Sessions.setGates`、`writeSetting`、`Models.createEndpoint`、`Agents.create`、`Mcp.saveServer`、`AcpServe.remoteFrames`）。服务里不为了路由方便塞奇怪的东西。
 - **一条路由**就是一条 tRPC procedure：`hostProcedure.input(zod).output(zod).query / .mutation / .subscription`（`plugins/trpc/t.ts` 里的 `hostProcedure` 已经接好了鉴权中间件），处理函数就地调 `ctx.app` 上的服务。订阅的出参逐片校验挂不到 `.output()` 上，让 `hostStream(frames)` 把它记在 `.meta({ frames })`。没有入参的路由一律 `.input(z.void())`。
 - **线上形状**（返回）：读多条回 `{ <资源复数>: [...] }`（`sessions`、`workspaces`、`assets`、`forms`、`agents`、`notices`、`plugins`、`messages`…）；读单条与变更一个资源回 `{ <单数>: row }`，或者本来就有明确具名字段的复合对象（`session.open` 的 `{ session, messages, inbox }`、`workspace.files` 的 `{ state, files }`、`workspace.remove` 的 `{ sessions, messages, inbox }`、`session.cost` 的 `{ messages, assets }` 这类复合对象）；会话的单条读与单条写统一回 `{ session }`（`SessionView`；`session.retitle` 未起成时另带 `why`）；删除回 `{ changed }`；清空类回 `{ cleared }`（`notice.clear` / `session.clearInbox`）；`credentials.create` 回 `{ credential, token }`。不得有裸数组、裸的行、裸的视图；路由名（单复数与动词）不因形状改。
-- **出参 schema 只有一份**：行与出参的 zod schema 写在 `plugins/<域>/records.ts`（或在域文件里导出，如 `plugins/settings/Settings.ts` 的 `settingRowSchema`、`plugins/user-plugins/UserPlugins.ts` 的 `pluginRowSchema` / `userPluginsListingSchema`），类型一律 `z.infer` 出来，路由 import 那一份——不在 `plugins/trpc/routes/*.ts` 里手抄第二遍。外加的格子用 `z.looseObject`（端点与模型的行只钉住 `id`，其余字段照原样过线）。
+- **会话路由共用件**（`plugins/trpc/routes/session.ts`）：`session_id` 输入收成 `sessionId` / `requiredSessionId` 两份 schema，保留原有的 `.string()` 与 `.string().min(1)` 宽严差异；动作后回 `{ session }` 的模板收成 `afterAction`；路由名、入参/出参语义与错误码不变。
+- **出参 schema 只有一份**：行与出参的 zod schema 写在 `plugins/<域>/records.ts`（或在域文件里导出，如 `plugins/settings/types.ts` 的 `settingRowSchema`（由 `plugins/settings/Settings.ts` 转出）、`plugins/user-plugins/UserPlugins.ts` 的 `pluginRowSchema` / `userPluginsListingSchema`），类型一律 `z.infer` 出来，路由 import 那一份——不在 `plugins/trpc/routes/*.ts` 里手抄第二遍。外加的格子用 `z.looseObject`（端点与模型的行只钉住 `id`，其余字段照原样过线）。
 - **会话视图的 id**只有 `id` 一格（没有同值的第二个 `session_id`）；`session.update` / `session.watch` 帧上的 `session_id` 是帧自己的字段，与视图无关。搜索的定位字段叫 `within`（`{ session_id }` / `{ workspace_id }`），不叫 `scope` —— 层名那一档的名字已经被设置占了。
 - **服务不在根上**：二十一个服务是 `App` 上的普通字段，没装时读就是 `undefined`；判断在不在用 `app.hasService(name)`（见「服务名与在不在」）。不再有 `serviceOf` / `MissingServiceError`；`HOST_ERROR_CODES` 里同步删掉了由它引出的各 `<名字>-missing` 码（`lifecycle-missing` 仍由 `TrpcServe.requestShutdown` 抛，`acp` 路由由 `AcpPlugin` 推、没装时调用回 `procedure-missing`）。`Sessions` 里对 `forms.forget` / `assets.forget` 两处先看 `hasService`，拆成插件之后 `without` 掉它们也不拦着删会话。
 - **构造收它真读的那几格**：服务与出口的构造参数写 `Pick<App, …>`，名字叫 `XxxDeps`（`TrpcServeDeps`、`AcpServeDeps`、`UserPluginsDeps`、`SearchDeps`…），不收整个 `App`；例外是 `TrpcServe` 的 tRPC 连接上下文要整个 `App`（路由处理函数的 `ctx.app.<服务>`），那一处由 deps 下转。需要新 id 的地方走 `app.ids.next()`，不直接 `randomUUID()`。
@@ -99,9 +100,9 @@
 
 ## 九、设置与定义
 
-- **设置**（`plugins/settings/Settings.ts`）：注册表（键、类型、取值、默认、标签）；两层文件（数据根 `settings.json` 与 `<项目>/.ai-zen/settings.json`，JSONC，项目覆盖）；`settings.get` 每行带 `layer`，`settings.set` 写一格；未知键点名一次；坏文件按默认跑不改写。核心格在 `plugins/settings/core.ts`（十三格，出厂默认见 `factory/index.ts` 的 `FACTORY_SETTINGS`），插件格用 `settings.register` 登记（如 `auto-refresh` 的 `autoRefreshTools`、`schedules` 的 `keep_awake`）。
+- **设置**（`plugins/settings/`）：`Settings.ts` 保留门面（`Settings` / `SettingsScope`）；`types.ts` 收类型、`settingRowSchema` 与 `SettingsReads`；`layer.ts` 管单层文件的 JSONC 加载、旧键迁移与坏值/未知键告警（`Layer.cwd` 直接供 `whereOf` 使用，不回查项目表）；`validate.ts` 收 `accepts` / `requirementOf` / `rangeOf` / `shown`。注册表（键、类型、取值、默认、标签）；两层文件（数据根 `settings.json` 与 `<项目>/.ai-zen/settings.json`，JSONC，项目覆盖）；`settings.get` 每行带 `layer`，`settings.set` 写一格；未知键点名一次；坏文件按默认跑不改写。核心格在 `plugins/settings/core.ts`（十三格，出厂默认见 `factory/index.ts` 的 `FACTORY_SETTINGS`），插件格用 `settings.register` 登记（如 `auto-refresh` 的 `autoRefreshTools`、`schedules` 的 `keep_awake`）。
 - **出厂默认**来自 `factory/`（`factoryDocuments()`）注入到 App，sdk 不内置一份。
-- **定义**（`plugins/agents/Agents.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、模型参数、工具 / 技能 / MCP 权限、消息正文；交接阈值 `token_thresholds.handoff` 是行扩展格 `handoff` 的一格）。写口（`Agents.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `plugins/agents/reload.ts` 重启该定义下的活会话、推一条 `agent-reloaded` 通知，并发出 `agents.changed` 事件。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("agent")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `agents` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `token_thresholds` 误报成未知键。
+- **定义**（`plugins/agents/Agents.ts`）：`<数据根>/v2/agents/*.json` 里的助手定义（模型、模型参数、工具 / 技能 / MCP 权限、消息正文；交接阈值 `token_thresholds.handoff` 是行扩展格 `handoff` 的一格）。加载与读取（`readDir` / `readOne` / `modelParamsOf` / `permissionsOf` / `reportUnknownFields`）拆在 `plugins/agents/loader.ts`；`Agents.validated()` 拆成 `assertAgentId` / `assertSystemMessage` / `assertPermissions` / `assertModelParams` / `assertModelExists` 断言。写口（`Agents.create` / `update` / `remove` / `reset` / `write`）校验引用；改完由 `plugins/agents/reload.ts` 重启该定义下的活会话、推一条 `agent-reloaded` 通知，并发出 `agents.changed` 事件。行扩展格与未知键点名都在读的时候（`get` / `list` / `refresh`）按 `rows.claims("agent")` 当刻的认领现折、认领集变了就重折，`load()` 只读文件——产品装序里 `agents` 先于 `handoff` / `guard` 装，拿 `load()` 那刻的认领折会漏格、还会把 `token_thresholds` 误报成未知键。
 
 ## 十、插件一览
 
@@ -113,7 +114,7 @@
 | ⭐ `file-blobs` | `app.blobs`：`FileBlobs`（`paths.blobDir`，内容寻址文件） |
 | ⭐ `settings` | `app.settings`：`Settings`（`paths.settingsFile`）+ `registerCoreSettings`，`install` 里 `load()`（核心格的登记记在同一份 scope 里，卸插件时一起撤；字段清除走 undo，不写 `uninstall`）；推 `settingsRoutes` |
 | ⭐ `agents` | `app.agents`：`Agents(app)`，`install` 里 `load()`；推 `agentsRoutes` |
-| ⭐ `search` | `app.search`（消息与会话的 FTS 搜索），推 `searchRoutes`（`search.messages` / `search.sessions`），并给出 `find_session_content` / `read_session_content` 两把会话检索工具（只在本会话与它的交接血统里） |
+| ⭐ `search` | `app.search`（消息与会话的 FTS 搜索），推 `searchRoutes`（`search.messages` / `search.sessions`），并给出 `find_session_content` / `read_session_content` 两把会话检索工具（只在本会话与它的交接血统里）；参数与范围解析收在 `sessionSearchTools.ts` 的 `parseFindArgs` / `findWithin` |
 | ⭐ `credentials` | `app.credentials`：`Credentials`（访问令牌，库里只存 SHA-256 摘要）；`trpc` 依赖它；推 `credentialsRoutes` |
 | ⭐ `asset` | `app.assets`（`Assets`），推 `assetRoutes` |
 | ⭐ `form` | `app.forms`（`Forms`），推 `formRoutes` |
@@ -121,13 +122,13 @@
 | ⭐ `notice` | `app.notices`（`Notices`），推 `noticeRoutes`；启动那两条通知也靠它 |
 | ⭐ `session` | `app.sessions`（`Sessions` / `Session` / updates / title / watch / memory / prompt / peers / attend / reclaim），推 `sessionRoutes` |
 | ⭐ `workspace` | `app.workspaces`（`Workspaces` / `Workspace` / `Sources` / `Assembly` / records），推 `workspaceRoutes` |
-| `builtin-tools` | 十把内置工具与来源（`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`） |
+| `builtin-tools` | 十把内置工具与来源（`cwd`、`read`、`inspect_file`、`write`、`edit`、`batch_edit`、`exec`、`spawn`、`view_image`、`generate_image`）；工具参数基座与公共 helper（`json` / `nonEmptyString` / `nullableString` / `requireCaller`）在 `plugins/builtin-tools/args.ts`，`schedules` / `peer-sessions` / `search` 的工具复用 |
 | `async-tasks` | `app.asyncTasks`：`async_exec` / `async_cancel` 这两把工具、任务表与结果回投（见「十一、后台任务与定时」） |
 | `user-tools` | 项目目录里的用户工具（`<项目>/.agents/tools` 与 `<数据根>/v2/tools` 的 `.js` / `.mjs` 脚本）发现 |
 | `skills` | `load_skill`，从四层技能目录发现（见「八、能力装配」） |
-| `mcp` | `app.mcp`：MCP 服务器五层配置与连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / 任务工具、elicitation 表单 |
-| `peer-sessions` | `create_session` / `post_message` / `read_session_status` / `wake_session` / `update_session` 与子会话回音 |
-| `schedules` | `app.schedules`：`schedule.*` 路由、`schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` 与进程内定时触发；`install` 里登记 `keep_awake` 设置并用 `KeepAwake` 挡系统睡眠 |
+| `mcp` | `app.mcp`：MCP 服务器五层配置与连接、`load_mcp` / `call_mcp_tool` / `read_mcp_resource` / 任务工具、elicitation 表单；媒体与输出保护在 `mcpMedia.ts`，`ConnectedMcpTool` 的 `ready` / `clientFor` / `bridgeFor` / `connections` 收拢工具入口校验，`discover.ts` 的 `readMcpDocument` 统一层文件读取，`McpConnections.doConnect` 拆出 `collectManifest` / `attempt` / `attachTransportHandlers` |
+| `peer-sessions` | `create_session` / `post_message` / `read_session_status` / `wake_session` / `update_session` 与子会话回音；提示词与工具描述构造在 `plugins/peer-sessions/hints.ts` |
+| `schedules` | `app.schedules`：`schedule.*` 路由、`schedule_create` / `schedule_list` / `schedule_update` / `schedule_delete` 与进程内定时触发；`install` 里登记 `keep_awake` 设置并用 `KeepAwake` 挡系统睡眠；工具规则参数 schema 由 `scheduleTools.ts` 的 `ruleProperties` 共用，拒绝回包由 `invalidRule` 收拢 |
 | `handoff` | `app.handoff`：交接（`Document` 写文档、`Swap` 换会话、`Ask` 提问、`Gate`、`Auto`、`cells` 扩展格、`session.updateAutoHandoff`） |
 | `guard` | `app.guard`：硬线防护，输入用量撞线时拦下请求并发通知（阈值是定义行上的扩展格，`session.updateThresholds` 一起改两条；`requires: ["handoff"]`） |
 | `scan-guard` | 拒掉扫全盘 / 扫 `node_modules` 的命令（`exec` / `async_exec` / `spawn`，动词 `find` / `grep` / `rg` / `du` / `ls` / `tree` / `fd`） |
@@ -146,11 +147,11 @@
 ## 十一、后台任务与定时
 
 - **`AsyncTasks`**（`plugins/async-tasks/AsyncTasks.ts`）：`exec` 直接用 builtin-tools 的 `runCommand`（与 `exec` 工具同一套）把命令甩出去，立刻回一个任务 id（`async_exec-<序号>`）；任务表只在内存（`inflight`）。结果回来后按 `max_tool_output` 截断、包一层 JSON 信封（task、task_id、command、timeout、一句结果说明），以 `high` 优先级投回会话；投不回去（会话没了 agent）就丢弃并记日志。`cancel` 只取消本会话名下的在途任务：摘掉在途条目并 `AbortController.abort()`，回一句「还在不在跑」；中止后的输出照旧投回，说明里写「在结束前被中止」。会话 `stop` / `kill` 时把名下的在途任务全部取消（`supervise` 钩在 agent 的 `stop` / `kill` 事件上）。任务清单的增删即时公布成 `_async_tasks` 会话更新帧。
-- **`Schedules`**（`plugins/schedules/Schedules.ts`）：任务行落库（`schedules` 表，`next_run_at` 有索引），进程内一枚分钟级定时器扫描（临近 ≤ 60 s 的档期另 arm 一个精确短定时器）；每轮把到点的任务按序触发：目标会话直接 `wake` + `push`（`high`，`idempotency_key: schedule:<id>:<scheduled>`），目标工作区则先 `createIn` 新建会话。`missed` 档（`once` / `skip`）管错过的档期：迟到超过 5 分钟宽限（`MISSED_GRACE_MS`）且非恢复轮，或标了 `skip`，就记 `last_status: "skipped"`；宿主刚启动或检测到系统从挂起恢复（墙钟比单调钟多走了 ≥ 10 s）后的一轮算恢复轮，超宽限的 `once` 档期补跑一次。触发失败且目标已删（`schedule-target-missing`）则停用该任务。每次增删改触发都发 `schedule.changed` 事件并重排定时器；`KeepAwake`（`plugins/schedules/KeepAwake.ts`）按 `keep_awake` 设置在有启用任务时挡系统睡眠（Linux `systemd-inhibit`、macOS `caffeinate -i -w`、Windows `SetThreadExecutionState`）。
+- **`Schedules`**（`plugins/schedules/Schedules.ts`）：任务行落库（`schedules` 表，`next_run_at` 有索引），进程内一枚分钟级定时器扫描（临近 ≤ 60 s 的档期另 arm 一个精确短定时器）；每轮把到点的任务按序触发：目标会话直接 `wake` + `push`（`high`，`idempotency_key: schedule:<id>:<scheduled>`），目标工作区则先 `createIn` 新建会话。`processDue` 拆成 `skippedRow` / `claimedRow` / `recordOutcome` 三个 helper（写入顺序与字段不变）。`missed` 档（`once` / `skip`）管错过的档期：迟到超过 5 分钟宽限（`MISSED_GRACE_MS`）且非恢复轮，或标了 `skip`，就记 `last_status: "skipped"`；宿主刚启动或检测到系统从挂起恢复（墙钟比单调钟多走了 ≥ 10 s）后的一轮算恢复轮，超宽限的 `once` 档期补跑一次。触发失败且目标已删（`schedule-target-missing`）则停用该任务。每次增删改触发都发 `schedule.changed` 事件并重排定时器；`KeepAwake`（`plugins/schedules/KeepAwake.ts`）按 `keep_awake` 设置在有启用任务时挡系统睡眠（Linux `systemd-inhibit`、macOS `caffeinate -i -w`、Windows `SetThreadExecutionState`）。
 
 ## 十二、ACP
 
-`plugins/acp/AcpServe.ts` 持有 ACP 连接（`app.acp`），`plugins/acp/agent.ts` 是会话侧的 ACP agent（`@agentclientprotocol/sdk` 的 experimental v2，ndJSON 流），`plugins/acp/services.ts` 把域服务（`Sessions`、`Workspaces`、素材、表单、模型清单）接给 ACP，`plugins/acp/controller.ts` 是 `acp.attach` / `acp.frame` 那两条路由，`acp/pipe.ts`（在 host）把 stdio 经那两条路由架到已开的 App 上。会话侧支持列表 / 建立 / 恢复 / 关闭 / 删除 / 改标题、配置选项（模型与思考档位，`configOptions.ts`）、系统提示与图片（`promptText.ts`）、表单 elicitation（`forms.ts`）、工具调用与用量帧（`dialect.ts` / `tools.ts` / `usage.ts`）、终端（`terminals.ts`）与子会话（`subagents.ts`）两类更新、失败映射（`failures.ts`）。`AcpServe` 还能经 tRPC 开远程连接：`openRemote` / `deliverRemote` / `remoteFrames`（`Remote.ts`）。
+`plugins/acp/AcpServe.ts` 持有 ACP 连接（`app.acp`），`plugins/acp/agent.ts` 是会话侧的 ACP agent 门面（`@agentclientprotocol/sdk` 的 experimental v2，ndJSON 流），`plugins/acp/services.ts` 把域服务（`Sessions`、`Workspaces`、素材、表单、模型清单）接给 ACP，`plugins/acp/controller.ts` 是 `acp.attach` / `acp.frame` 那两条路由，`acp/pipe.ts`（在 host）把 stdio 经那两条路由架到已开的 App 上。会话侧支持列表 / 建立 / 恢复 / 关闭 / 删除 / 改标题、配置选项（模型与思考档位，`configOptions.ts`）、系统提示与图片（`promptText.ts`）、表单 elicitation（`forms.ts`）、工具调用与用量帧（`dialect.ts` / `tools.ts` / `usage.ts`）、终端（`terminals.ts`）与子会话（`subagents.ts`）两类更新、失败映射（`failures.ts`）。`agent.ts` 的帧流读取与翻译、协议帧字段转换、拒绝入参与系统提示校验、失败映射拆在 `frames.ts`；表单征询/答复桥在 `formBridge.ts`；子会话上报与消失桥在 `subagentBridge.ts`；8 个状态类统一继承 `scoped.ts` 的 `SessionScoped<T>`（按会话 Map + forget + clear），可选对象守卫收在 `record.ts` 的 `recordOf`，`AcpAgent` 的 `warn()` / `whichOf()` 收拢日志与「创建会话 / 继续会话」文案工厂。`AcpServe` 还能经 tRPC 开远程连接：`openRemote` / `deliverRemote` / `remoteFrames`（`Remote.ts`）。
 
 ## 十三、宿主（host）
 
