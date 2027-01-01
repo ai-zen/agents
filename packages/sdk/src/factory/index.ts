@@ -103,7 +103,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     vision: true,
     context_window: 1050000,
     description:
-      "OpenAI flagship (2026-09): advanced analysis, software engineering, deep research and scientific work",
+      "OpenAI flagship: advanced analysis, software engineering, deep research and scientific work",
   },
   {
     id: "gpt-6.1-sol",
@@ -115,7 +115,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     vision: true,
     context_window: 1050000,
     description:
-      "OpenAI latest flagship (2026-09-29): agentic coding, computer operation and document-intensive professional tasks",
+      "OpenAI flagship for agentic coding, computer operation and document-intensive professional tasks",
   },
   {
     id: "gpt-6-luna",
@@ -211,7 +211,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
 
     primary: true,
     vision: true,
-    context_window: 1000000,
+    context_window: 1048576,
     description: "Multimodal GLM flagship model for coding, agents, and complex project delivery",
   },
   {
@@ -222,7 +222,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     family: "zhipu-chat",
     reasoning_levels: ["low", "high", "max"],
     default_params: { reasoning_level: "max" },
-    context_window: 1000000,
+    context_window: 1048576,
     description:
       "Zhipu latest flagship: complex software engineering and long-horizon agent tasks (thinking always on, 1M context)",
   },
@@ -235,7 +235,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     reasoning_levels: ["low", "high", "max"],
     default_params: { reasoning_level: "max" },
     vision: true,
-    context_window: 1000000,
+    context_window: 1048576,
     description: "Zhipu native multimodal model (image/video/file): visual coding, 1M context",
   },
   {
@@ -247,7 +247,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     reasoning_levels: ["low", "high", "max"],
     default_params: { reasoning_level: "max" },
     vision: true,
-    context_window: 1000000,
+    context_window: 1048576,
     description: "GLM-5.3-Flash high-speed edition (200 tokens/s), native multimodal",
   },
   {
@@ -257,8 +257,8 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     model_name: "glm-4.7-flash",
     family: "zhipu-chat",
 
-    context_window: 202752,
-    description: "Zhipu free text model: 200K context, suited for lightweight tasks",
+    context_window: 131072,
+    description: "Zhipu free text model: 128K context, suited for lightweight tasks",
   },
   {
     id: "glm-5.3-prime",
@@ -283,7 +283,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     vision: true,
     context_window: 1048576,
     description:
-      "DeepSeek flagship (2026-09-10): 552B MoE asymmetric architecture, native multimodal, 1M context",
+      "DeepSeek flagship flash model: 552B MoE asymmetric architecture, native multimodal, 1M context",
   },
   {
     id: "deepseek-v4-pro",
@@ -430,7 +430,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     family: "chat-completions",
     reasoning_levels: ["low", "high", "max"],
     context_window: 1048576,
-    max_output_tokens: 1048576,
+    max_output_tokens: 943718,
     primary: true,
     vision: true,
     description: "Multimodal Kimi model with a 1M-token context window and always-on reasoning",
@@ -443,7 +443,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     family: "chat-completions",
     reasoning_levels: ["max"],
     context_window: 1048576,
-    max_output_tokens: 1048576,
+    max_output_tokens: 943718,
     vision: true,
     description:
       "Multimodal Kimi model with 1M context and always-on thinking for long-horizon agent work",
@@ -480,7 +480,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     family: "chat-completions",
     reasoning_levels: ["low", "high", "xhigh"],
     context_window: 1000000,
-    max_output_tokens: 262144,
+    max_output_tokens: 131072,
     primary: true,
     vision: true,
     description: "Flagship multimodal Qwen model for coding, office work and complex agentic tasks",
@@ -517,7 +517,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     model_name: "qwen3.7-plus",
     family: "chat-completions",
     context_window: 1000000,
-    max_output_tokens: 65536,
+    max_output_tokens: 131072,
     vision: true,
     description: "Multimodal reasoning model for visual analysis, planning, and tool use",
   },
@@ -552,8 +552,8 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     model_name: "minimax-m4",
     family: "chat-completions",
     reasoning_levels: ["low", "medium", "high", "xhigh", "max"],
-    context_window: 1000000,
-    max_output_tokens: 262144,
+    context_window: 1048576,
+    max_output_tokens: 524288,
     primary: true,
     vision: true,
     description:
@@ -566,7 +566,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     model_name: "minimax-m3.1-flash",
     family: "chat-completions",
     reasoning_levels: ["low", "medium", "high", "xhigh", "max"],
-    context_window: 1000000,
+    context_window: 1048576,
     max_output_tokens: 524288,
     vision: true,
     description:
@@ -578,8 +578,8 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     endpoint_id: "minimax",
     model_name: "minimax-m3",
     family: "chat-completions",
-    context_window: 1000000,
-    max_output_tokens: 131072,
+    context_window: 1048576,
+    max_output_tokens: 512000,
     vision: true,
     description: "MiniMax multimodal coding model for long-context reasoning and agent tasks",
   },
@@ -591,7 +591,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
     family: "chat-completions",
     reasoning_levels: ["low", "medium", "high", "xhigh"],
     context_window: 500000,
-    max_output_tokens: 500000,
+    max_output_tokens: 450000,
     primary: true,
     vision: true,
     description:
@@ -623,7 +623,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:anthropic/claude-opus-5.6",
-    name: "Claude Opus 5.6 (OpenRouter)",
+    name: "Claude Opus 5.6",
     endpoint_id: "openrouter",
     model_name: "anthropic/claude-opus-5.6",
     family: "chat-completions",
@@ -636,7 +636,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:anthropic/claude-sonnet-5.6",
-    name: "Claude Sonnet 5.6 (OpenRouter)",
+    name: "Claude Sonnet 5.6",
     endpoint_id: "openrouter",
     model_name: "anthropic/claude-sonnet-5.6",
     family: "chat-completions",
@@ -649,7 +649,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:anthropic/claude-fable-5.2",
-    name: "Claude Fable 5.2 (OpenRouter)",
+    name: "Claude Fable 5.2",
     endpoint_id: "openrouter",
     model_name: "anthropic/claude-fable-5.2",
     family: "chat-completions",
@@ -661,7 +661,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:anthropic/claude-mythos-5.2",
-    name: "Claude Mythos 5.2 (OpenRouter)",
+    name: "Claude Mythos 5.2",
     endpoint_id: "openrouter",
     model_name: "anthropic/claude-mythos-5.2",
     family: "chat-completions",
@@ -674,7 +674,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:anthropic/claude-haiku-5.5",
-    name: "Claude Haiku 5.5 (OpenRouter)",
+    name: "Claude Haiku 5.5",
     endpoint_id: "openrouter",
     model_name: "anthropic/claude-haiku-5.5",
     family: "chat-completions",
@@ -686,7 +686,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6.3-astra",
-    name: "GPT-6.3 Astra (OpenRouter)",
+    name: "GPT-6.3 Astra",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6.3-astra",
     family: "chat-completions",
@@ -699,7 +699,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6.2-astra",
-    name: "GPT-6.2 Astra (OpenRouter)",
+    name: "GPT-6.2 Astra",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6.2-astra",
     family: "chat-completions",
@@ -711,7 +711,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6.2-astra-pro",
-    name: "GPT-6.2 Astra Pro (OpenRouter)",
+    name: "GPT-6.2 Astra Pro",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6.2-astra-pro",
     family: "chat-completions",
@@ -723,7 +723,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6.2-sol",
-    name: "GPT-6.2 Sol (OpenRouter)",
+    name: "GPT-6.2 Sol",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6.2-sol",
     family: "chat-completions",
@@ -735,7 +735,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6.2-sol-pro",
-    name: "GPT-6.2 Sol Pro (OpenRouter)",
+    name: "GPT-6.2 Sol Pro",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6.2-sol-pro",
     family: "chat-completions",
@@ -747,7 +747,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6.1-sol",
-    name: "GPT-6.1 Sol (OpenRouter)",
+    name: "GPT-6.1 Sol",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6.1-sol",
     family: "chat-completions",
@@ -759,7 +759,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6.1-terra",
-    name: "GPT-6.1 Terra (OpenRouter)",
+    name: "GPT-6.1 Terra",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6.1-terra",
     family: "chat-completions",
@@ -772,7 +772,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:openai/gpt-6-luna",
-    name: "GPT-6 Luna (OpenRouter)",
+    name: "GPT-6 Luna",
     endpoint_id: "openrouter",
     model_name: "openai/gpt-6-luna",
     family: "chat-completions",
@@ -784,7 +784,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:google/gemini-4-argon",
-    name: "Gemini 4 Argon (OpenRouter)",
+    name: "Gemini 4 Argon",
     endpoint_id: "openrouter",
     model_name: "google/gemini-4-argon",
     family: "chat-completions",
@@ -796,7 +796,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:google/gemini-4-carbon",
-    name: "Gemini 4 Carbon (OpenRouter)",
+    name: "Gemini 4 Carbon",
     endpoint_id: "openrouter",
     model_name: "google/gemini-4-carbon",
     family: "chat-completions",
@@ -808,7 +808,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:google/gemini-4-neon",
-    name: "Gemini 4 Neon (OpenRouter)",
+    name: "Gemini 4 Neon",
     endpoint_id: "openrouter",
     model_name: "google/gemini-4-neon",
     family: "chat-completions",
@@ -820,7 +820,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:google/gemini-4-hydrogen",
-    name: "Gemini 4 Hydrogen (OpenRouter)",
+    name: "Gemini 4 Hydrogen",
     endpoint_id: "openrouter",
     model_name: "google/gemini-4-hydrogen",
     family: "chat-completions",
@@ -833,7 +833,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:google/gemini-helium",
-    name: "Gemini Helium (OpenRouter)",
+    name: "Gemini Helium",
     endpoint_id: "openrouter",
     model_name: "google/gemini-helium",
     family: "chat-completions",
@@ -846,7 +846,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:deepseek/deepseek-v4.1-flash-1214",
-    name: "DeepSeek V4.1 Flash 1214 (OpenRouter)",
+    name: "DeepSeek V4.1 Flash 1214",
     endpoint_id: "openrouter",
     model_name: "deepseek/deepseek-v4.1-flash-1214",
     family: "chat-completions",
@@ -858,18 +858,18 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:deepseek/deepseek-v4-pro",
-    name: "DeepSeek V4 Pro 0423 (OpenRouter)",
+    name: "DeepSeek V4 Pro 0423",
     endpoint_id: "openrouter",
     model_name: "deepseek/deepseek-v4-pro",
     family: "chat-completions",
     reasoning_levels: ["low", "high", "max"],
     context_window: 1048576,
     max_output_tokens: 943718,
-    description: "Flagship DeepSeek model through OpenRouter",
+    description: "Flagship DeepSeek model for long-horizon coding and reasoning work",
   },
   {
     id: "openrouter:moonshotai/kimi-k3.2-flash",
-    name: "Kimi K3.2 Flash (OpenRouter)",
+    name: "Kimi K3.2 Flash",
     endpoint_id: "openrouter",
     model_name: "moonshotai/kimi-k3.2-flash",
     family: "chat-completions",
@@ -881,7 +881,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:moonshotai/kimi-k3.1-pro",
-    name: "Kimi K3.1 Pro (OpenRouter)",
+    name: "Kimi K3.1 Pro",
     endpoint_id: "openrouter",
     model_name: "moonshotai/kimi-k3.1-pro",
     family: "chat-completions",
@@ -893,7 +893,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:moonshotai/kimi-k3",
-    name: "Kimi K3 (OpenRouter)",
+    name: "Kimi K3",
     endpoint_id: "openrouter",
     model_name: "moonshotai/kimi-k3",
     family: "chat-completions",
@@ -905,7 +905,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:z-ai/glm-5.4",
-    name: "GLM 5.4 (OpenRouter)",
+    name: "GLM 5.4",
     endpoint_id: "openrouter",
     model_name: "z-ai/glm-5.4",
     family: "chat-completions",
@@ -917,7 +917,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:z-ai/glm-5.3-prime",
-    name: "GLM 5.3 Prime (OpenRouter)",
+    name: "GLM 5.3 Prime",
     endpoint_id: "openrouter",
     model_name: "z-ai/glm-5.3-prime",
     family: "chat-completions",
@@ -928,7 +928,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:z-ai/glm-5.3-flash",
-    name: "GLM 5.3 Flash (OpenRouter)",
+    name: "GLM 5.3 Flash",
     endpoint_id: "openrouter",
     model_name: "z-ai/glm-5.3-flash",
     family: "chat-completions",
@@ -940,7 +940,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:qwen/qwen4-max",
-    name: "Qwen4 Max (OpenRouter)",
+    name: "Qwen4 Max",
     endpoint_id: "openrouter",
     model_name: "qwen/qwen4-max",
     family: "chat-completions",
@@ -952,7 +952,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:qwen/qwen3.8-max-prime",
-    name: "Qwen3.8 Max Prime (OpenRouter)",
+    name: "Qwen3.8 Max Prime",
     endpoint_id: "openrouter",
     model_name: "qwen/qwen3.8-max-prime",
     family: "chat-completions",
@@ -964,7 +964,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:qwen/qwen3.8-omni-flash",
-    name: "Qwen3.8 Omni Flash (OpenRouter)",
+    name: "Qwen3.8 Omni Flash",
     endpoint_id: "openrouter",
     model_name: "qwen/qwen3.8-omni-flash",
     family: "chat-completions",
@@ -976,7 +976,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:qwen/qwen3.8-flash",
-    name: "Qwen3.8 Flash (OpenRouter)",
+    name: "Qwen3.8 Flash",
     endpoint_id: "openrouter",
     model_name: "qwen/qwen3.8-flash",
     family: "chat-completions",
@@ -989,7 +989,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:minimax/minimax-m4",
-    name: "MiniMax M4 (OpenRouter)",
+    name: "MiniMax M4",
     endpoint_id: "openrouter",
     model_name: "minimax/minimax-m4",
     family: "chat-completions",
@@ -1001,7 +1001,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:minimax/minimax-m3.1-flash",
-    name: "MiniMax M3.1 Flash (OpenRouter)",
+    name: "MiniMax M3.1 Flash",
     endpoint_id: "openrouter",
     model_name: "minimax/minimax-m3.1-flash",
     family: "chat-completions",
@@ -1013,7 +1013,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:x-ai/grok-4.7",
-    name: "Grok 4.7 (OpenRouter)",
+    name: "Grok 4.7",
     endpoint_id: "openrouter",
     model_name: "x-ai/grok-4.7",
     family: "chat-completions",
@@ -1026,7 +1026,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:x-ai/grok-4.6",
-    name: "Grok 4.6 (OpenRouter)",
+    name: "Grok 4.6",
     endpoint_id: "openrouter",
     model_name: "x-ai/grok-4.6",
     family: "chat-completions",
@@ -1038,7 +1038,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:x-ai/grok-4.5",
-    name: "Grok 4.5 (OpenRouter)",
+    name: "Grok 4.5",
     endpoint_id: "openrouter",
     model_name: "x-ai/grok-4.5",
     family: "chat-completions",
@@ -1050,7 +1050,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:mistralai/mistral-5-flash",
-    name: "Mistral 5 Flash (OpenRouter)",
+    name: "Mistral 5 Flash",
     endpoint_id: "openrouter",
     model_name: "mistralai/mistral-5-flash",
     family: "chat-completions",
@@ -1063,7 +1063,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:mistralai/mistral-large-4-0",
-    name: "Mistral Large 4 (OpenRouter)",
+    name: "Mistral Large 4",
     endpoint_id: "openrouter",
     model_name: "mistralai/mistral-large-4-0",
     family: "chat-completions",
@@ -1076,7 +1076,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:meta/muse-glimmer-1.5",
-    name: "Muse Glimmer 1.5 (OpenRouter)",
+    name: "Muse Glimmer 1.5",
     endpoint_id: "openrouter",
     model_name: "meta/muse-glimmer-1.5",
     family: "chat-completions",
@@ -1088,7 +1088,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:meta/muse-ember-1.1",
-    name: "Muse Ember 1.1 (OpenRouter)",
+    name: "Muse Ember 1.1",
     endpoint_id: "openrouter",
     model_name: "meta/muse-ember-1.1",
     family: "chat-completions",
@@ -1100,7 +1100,7 @@ const FACTORY_TEXT_MODELS: readonly FactoryTextModelDocument[] = [
   },
   {
     id: "openrouter:tencent/hy4.1-flash",
-    name: "Hy4.1 flash (OpenRouter)",
+    name: "Hy4.1 flash",
     endpoint_id: "openrouter",
     model_name: "tencent/hy4.1-flash",
     family: "chat-completions",
