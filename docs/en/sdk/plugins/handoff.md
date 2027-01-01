@@ -8,7 +8,7 @@
 |---|---|
 | Exports | `HandoffPlugin`, `Handoff`; the package root also exports the swap helpers `commitSwap`, `createResumeInstruction`, `earlierArchivesOf`, `rollbackSwap`, `traceBeforeSwap`, `archiveNoteMessage` and `ARCHIVE_SOURCE_LABEL` |
 | Plugin id | `handoff` |
-| Service | `app.handoff` (`Handoff`): `startDocument`, `cancelDocument`, `updateAutoHandoff`, `cellsOf` / `withCells` |
+| Service | `app.handoff` (`Handoff`): `startDocument`, `cancelDocument`, `updateAutoHandoff`, `arm`, `disarm`, `gateAt`, `forget`, `forgetAgent` |
 | Procedures | `handoff.start`, `handoff.cancel`, `handoff.status`, `session.updateAutoHandoff` |
 | Row cells | The `handoff` cell of session rows (`auto_handoff`, `handoff_threshold`, `guard_threshold`) and the `handoff` cell of definition rows (`handoff_threshold`) |
 | Notices | `handoff-document` (`success`), `handoff-cancelled` (`info`), `handoff-failed` (`error`) |

@@ -131,7 +131,7 @@ npm i @ai-zen/agents-core
 
 `Message` 实现 `AgentNS.Message`，构造参数为 `PickRequired<Message | "role">`：`role` 必填，`id` 缺省用 `generateMessageId()`（优先 `crypto.randomUUID()`），`created_at` 缺省为 `Date.now()`。字段：`id`、`created_at`、`role`、`content`、`name`、`function_call`、`tool_call_id`、`tool_calls`、`model_id`、`reasoning`（`{ text?, receipts? }`）、`status`、`finish_reason`、`usage`、`hidden`、`omit`、`source`、`error`。`isSendable(message)` 判断消息进不进下一轮请求：`omit !== true` 且 `status` 为 `undefined`、`completed` 或 `abort`，外加 `role` 为 `tool` / `function` 的 `error` 消息（失败的请求与 `error` 助手消息不进请求）。
 
-静态工厂：`Message.System(content = "")` 与 `Message.User(content, source?)` 为 `completed`；`Message.Assistant(content = "")`、`Message.Tool(tool_call, result = "")`（取 `tool_call.id` 与函数名）、`Message.Function(function_call, result = "")` 为 `pending`。
+静态工厂：`Message.System(content = "")` 与 `Message.User(content, source?)` 为 `completed`；`Message.Tool(tool_call, result = "")`（取 `tool_call.id` 与函数名）为 `pending`。
 
 枚举：`AgentNS.Role` 取 `unknown`、`system`、`user`、`assistant`、`function`、`tool`；`AgentNS.MessageStatus` 取 `unknown`、`pending`、`completed`、`error`、`abort`、`writing`（中止状态的字符串值为 `"abort"`）；`AgentNS.FinishReason` 取 `unknown`、`stop`、`length`、`content_filter`、`function_call`、`tool_calls`。
 

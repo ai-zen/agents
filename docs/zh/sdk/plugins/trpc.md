@@ -17,7 +17,7 @@ new TrpcPlugin({
 |---|---|
 | 导出 | `TrpcPlugin`、`TrpcServe`、`LOOPBACK_ADDRESS`（`127.0.0.1`）、`hostProcedure`、`hostStream` |
 | 插件 id | `trpc` |
-| 服务 | `app.trpc`（`TrpcServe`）：`url`、`port`、`procedure`（宿主使用的 `hostProcedure`）、`start`、`close` |
+| 服务 | `app.trpc`（`TrpcServe`）：`url`、`procedure`（宿主使用的 `hostProcedure`）、`start`、`close` |
 | 路由 | `host.initialize`、`host.diagnostics`、`host.shutdown`（随 `trpcRoutes` 一直提供），加上 `app.routes` 中各插件提供的域路由 |
 | `requires` | `credentials`：本机令牌与令牌校验都归属该插件，未登记该插件时 `start()` 不会安装本插件 |
 

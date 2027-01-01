@@ -133,7 +133,7 @@ The hooks that can reject are `onInnerLoopStart`, `onToolStart` and `onUnknownTo
 
 `Message` implements `AgentNS.Message`; its constructor takes `PickRequired<Message | "role">`: `role` is required (a missing role throws `Message must have a role`), `id` defaults to `generateMessageId()` (which prefers `crypto.randomUUID()`), and `created_at` defaults to `Date.now()`. Fields: `id`, `created_at`, `role`, `content`, `name`, `function_call`, `tool_call_id`, `tool_calls`, `model_id`, `reasoning` (`{ text?, receipts? }`), `status`, `finish_reason`, `usage`, `hidden`, `omit`, `source`, `error`. `isSendable(message)` decides what goes into the next request: `omit !== true` with a `status` of `undefined`, `completed` or `abort`, plus `error` messages whose role is `tool` or `function` (a failed request and an `error` assistant message stay out of requests).
 
-Static factories: `Message.System(content = "")` and `Message.User(content, source?)` are `completed`; `Message.Assistant(content = "")`, `Message.Tool(tool_call, result = "")` (which takes `tool_call.id` and the function name) and `Message.Function(function_call, result = "")` are `pending`.
+Static factories: `Message.System(content = "")` and `Message.User(content, source?)` are `completed`; `Message.Tool(tool_call, result = "")` (which takes `tool_call.id` and the function name) is `pending`.
 
 Enums: `AgentNS.Role` takes `unknown`, `system`, `user`, `assistant`, `function`, `tool`; `AgentNS.MessageStatus` takes `unknown`, `pending`, `completed`, `error`, `abort`, `writing` (the string value of the aborted status is `"abort"`); `AgentNS.FinishReason` takes `unknown`, `stop`, `length`, `content_filter`, `function_call`, `tool_calls`.
 

@@ -8,7 +8,7 @@
 |---|---|
 | 导出 | `HandoffPlugin`、`Handoff`；包根另导出换手相关的 `commitSwap`、`createResumeInstruction`、`earlierArchivesOf`、`rollbackSwap`、`traceBeforeSwap`、`archiveNoteMessage`、`ARCHIVE_SOURCE_LABEL` |
 | 插件 id | `handoff` |
-| 服务 | `app.handoff`（`Handoff`）：`startDocument`、`cancelDocument`、`updateAutoHandoff`、`cellsOf` / `withCells` |
+| 服务 | `app.handoff`（`Handoff`）：`startDocument`、`cancelDocument`、`updateAutoHandoff`、`arm`、`disarm`、`gateAt`、`forget`、`forgetAgent` |
 | 路由 | `handoff.start`、`handoff.cancel`、`handoff.status`、`session.updateAutoHandoff` |
 | 行扩展 | 会话行的 `handoff` 格（`auto_handoff`、`handoff_threshold`、`guard_threshold`）与定义行的 `handoff` 格（`handoff_threshold`） |
 | 通知 | `handoff-document`（`success`）、`handoff-cancelled`（`info`）、`handoff-failed`（`error`） |

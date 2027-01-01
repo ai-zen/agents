@@ -17,7 +17,7 @@ new TrpcPlugin({
 |---|---|
 | Exports | `TrpcPlugin`, `TrpcServe`, `LOOPBACK_ADDRESS` (`127.0.0.1`), `hostProcedure`, `hostStream` |
 | Plugin id | `trpc` |
-| Service | `app.trpc` (`TrpcServe`): `url`, `port`, `procedure` (the `hostProcedure` the host uses), `start`, `close` |
+| Service | `app.trpc` (`TrpcServe`): `url`, `procedure` (the `hostProcedure` the host uses), `start`, `close` |
 | Procedures | `host.initialize`, `host.diagnostics`, `host.shutdown` (always present through `trpcRoutes`), plus the domain procedures the plugins push to `app.routes` |
 | `requires` | `credentials`: both the local token and the token check belong to that plugin, so `trpc` is not installed when it is not registered |
 
