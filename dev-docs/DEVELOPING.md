@@ -67,7 +67,7 @@ sdk 还有两档测试：`pnpm --filter @ai-zen/agents-sdk test:e2e`（`vitest.e
 | 出厂数据（端点、模型、助手、MCP、设置默认） | 端点与文本/图片模型目录在 `packages/sdk/src/factory/catalog.ts`（`FACTORY_MODELS`）；助手定义、设置默认与 MCP 默认在 `factory/index.ts`；官方技能在 `factory/officialSkills.ts` |
 | 出厂设置格 | `packages/sdk/src/plugins/settings/core.ts` |
 | 交接 / 防护阈值 | `packages/sdk/src/plugins/handoff/cells.ts`（`DEFAULT_HANDOFF_LINE`）、`guard/cells.ts`（`DEFAULT_GUARD_LINE`） |
-| 存储表与迁移 | `packages/sdk/src/plugins/sqlite-store/`（`schema.ts` 建表 SQL 与版本常量、`open.ts` 打开 / 归档 / 迁移决策、`migrate.ts` 逐级迁移、`app/legacy.ts` 旧字段改名表） |
+| 存储表与迁移 | `packages/sdk/src/plugins/sqlite-store/`（`schema.ts` 建表 SQL 与版本常量、`open.ts` 打开 / 归档 / 迁移决策、`migrate.ts` 逐级迁移、`workerBootstrap.ts` 测试直跑 TS 源码用的 worker 引导脚本、`app/legacy.ts` 旧字段改名表） |
 | 运行期路径 | `packages/sdk/src/app/paths.ts` |
 | 宿主命令 | `packages/host/src/cli.ts`（入口与分派）、`packages/host/src/cli/`（`options.ts` 解析与 usage，`serve.ts` / `send.ts` / `token.ts` / `acp.ts` / `stop.ts` 各子命令）、`index.ts`（产品插件清单） |
 | 中继协议 | `packages/relay/src/protocol.ts`（zod）、`Relay.ts`（服务器）、`Online.ts`（在线状态与同 id 顶替） |

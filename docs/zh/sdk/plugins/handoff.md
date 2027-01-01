@@ -8,7 +8,7 @@
 |---|---|
 | 导出 | `HandoffPlugin`、`Handoff`；包根另导出换手相关的 `commitSwap`、`createResumeInstruction`、`earlierArchivesOf`、`rollbackSwap`、`traceBeforeSwap`、`archiveNoteMessage`、`ARCHIVE_SOURCE_LABEL` |
 | 插件 id | `handoff` |
-| 服务 | `app.handoff`（`Handoff`）：`startDocument`、`cancelDocument`、`updateAutoHandoff`、`arm`、`disarm`、`gateAt`、`forget`、`forgetAgent` |
+| 服务 | `app.handoff`（`Handoff`）：`startDocument`、`cancelDocument`、`updateAutoHandoff`、`hasDeclinedHandoff`、`askThenHandoff`、`arm`、`disarm`、`gateAt`、`forget`、`forgetAgent` |
 | 路由 | `handoff.start`、`handoff.cancel`、`handoff.status`、`session.updateAutoHandoff` |
 | 行扩展 | 会话行的 `handoff` 格（`auto_handoff`、`handoff_threshold`、`guard_threshold`）与定义行的 `handoff` 格（`handoff_threshold`） |
 | 通知 | `handoff-document`（`success`）、`handoff-cancelled`（`info`）、`handoff-failed`（`error`） |
@@ -57,6 +57,8 @@
 | `off` | 在该会话上挂一张表单询问交接方式（自交接 / 独立交接 / 不交接），`blocking: false`；选择「不交接」的会话之后不再询问，直到该会话被移除 |
 
 开关的缺省值：主会话为 `off`，由其他会话创建的子会话为 `smart`。用量达到或超过防护线时不会自动交接。自动交接失败时推送 `handoff-failed` 通知。
+
+提问请求的去重与「不交接」的选择记在 `Handoff` 服务持有的 `HandoffAsk` 实例上，随会话移除（`forget`）清理。
 
 ## 存档指针与恢复指令
 

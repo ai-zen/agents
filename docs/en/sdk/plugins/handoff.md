@@ -8,7 +8,7 @@
 |---|---|
 | Exports | `HandoffPlugin`, `Handoff`; the package root also exports the swap helpers `commitSwap`, `createResumeInstruction`, `earlierArchivesOf`, `rollbackSwap`, `traceBeforeSwap`, `archiveNoteMessage` and `ARCHIVE_SOURCE_LABEL` |
 | Plugin id | `handoff` |
-| Service | `app.handoff` (`Handoff`): `startDocument`, `cancelDocument`, `updateAutoHandoff`, `arm`, `disarm`, `gateAt`, `forget`, `forgetAgent` |
+| Service | `app.handoff` (`Handoff`): `startDocument`, `cancelDocument`, `updateAutoHandoff`, `hasDeclinedHandoff`, `askThenHandoff`, `arm`, `disarm`, `gateAt`, `forget`, `forgetAgent` |
 | Procedures | `handoff.start`, `handoff.cancel`, `handoff.status`, `session.updateAutoHandoff` |
 | Row cells | The `handoff` cell of session rows (`auto_handoff`, `handoff_threshold`, `guard_threshold`) and the `handoff` cell of definition rows (`handoff_threshold`) |
 | Notices | `handoff-document` (`success`), `handoff-cancelled` (`info`), `handoff-failed` (`error`) |
@@ -58,6 +58,8 @@ The `idle` stage compares `usage.prompt_tokens` of the last assistant message wi
 | `off` | Attaches a form to the session asking how to hand off (self handoff / separate handoff / no handoff) with `blocking: false`; once "no handoff" is chosen, the session is not asked again until it is removed |
 
 The switch defaults to `off` for a root session and to `smart` for a session created by another session. A usage at or above the guard line never triggers an automatic handoff. A failed automatic handoff pushes a `handoff-failed` notice.
+
+The de-duplication of pending asks and the "no handoff" choice live on a `HandoffAsk` instance owned by the `Handoff` service and are cleared when the session is removed (`forget`).
 
 ## Archive pointer and resume instruction
 
