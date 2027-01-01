@@ -33,6 +33,7 @@
     "format:check": "prettier --check --ignore-path ../../.prettierignore .",
     "pretest": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
+    "guard:i18n": "vitest run src/app/translator/i18nGuard.test.ts",
     "test:e2e": "npm run pretest && vitest run --config vitest.e2e.config.ts",
     "test:all": "npm run pretest && vitest run && npm run build && vitest run --config vitest.e2e.config.ts"
   },

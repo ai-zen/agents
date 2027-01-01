@@ -1,9 +1,10 @@
-import { en } from "./en.js";
+import { en as legacyEn } from "./en.js";
+import { zh } from "./zh.js";
 import { stderrLog, type Log } from "../ports.js";
 
 export type Language = "zh" | "en";
 
-export const LANGUAGES: readonly Language[] = ["zh", "en"];
+export const LANGUAGES: readonly Language[] = ["en", "zh"];
 
 export type Translator = (text: string, params?: Record<string, string | number>) => string;
 
@@ -27,10 +28,11 @@ export function languageOf(
   reported: Set<string> = standaloneReported,
 ): Language {
   const primary = tag.trim().toLowerCase().split("-")[0] ?? "";
-  if (primary === "en") return "en";
-  if (primary === "" || primary === "zh") return "zh";
-  warnOnce(`tag:${primary}`, `unknown language "${tag}"; the source text is used`, log, reported);
-  return "zh";
+  if (primary === "en" || primary === "zh") return primary;
+  if (primary !== "") {
+    warnOnce(`tag:${primary}`, `unknown language "${tag}"; falling back to en`, log, reported);
+  }
+  return "en";
 }
 
 export function createTranslator(
@@ -45,7 +47,7 @@ export function createTranslator(
   };
 }
 
-// 不装 App 的调用方（客户端、命令行）只用得上 SDK 自带的英文表。
+// 不装 App 的调用方（客户端、命令行）只用得上 SDK 自带的英文源与中文表。
 export function translatorFor(language: Language, log: Log = stderrLog): Translator {
   return createTranslator(() => language, log);
 }
@@ -59,16 +61,41 @@ function textOf(
 ): string {
   const registered = read(language, text);
   if (registered !== undefined) return registered;
-  if (language === "en") {
-    const builtin = englishOf(text);
-    if (builtin !== undefined) return builtin;
-    warnOnce(`missing:${text}`, `no English for "${text}"; the source text is used`, log, reported);
+  if (language === "zh") {
+    const translated = zhOf(text);
+    if (translated !== undefined) return translated;
+    if (legacyEnglishOf(text) !== undefined || hasCjk(text)) return text;
+    warnOnce(
+      `missing-zh:${text}`,
+      `no Chinese for "${text}"; the source text is used`,
+      log,
+      reported,
+    );
+    return text;
+  }
+  const legacy = legacyEnglishOf(text);
+  if (legacy !== undefined) return legacy;
+  if (hasCjk(text)) {
+    warnOnce(
+      `missing-en:${text}`,
+      `no English for "${text}"; the source text is used`,
+      log,
+      reported,
+    );
   }
   return text;
 }
 
-function englishOf(text: string): string | undefined {
-  return Object.hasOwn(en, text) ? en[text] : undefined;
+function zhOf(source: string): string | undefined {
+  return Object.hasOwn(zh, source) ? zh[source] : undefined;
+}
+
+function legacyEnglishOf(source: string): string | undefined {
+  return Object.hasOwn(legacyEn, source) ? legacyEn[source] : undefined;
+}
+
+function hasCjk(text: string): boolean {
+  return /[\u3400-\u9fff]/.test(text);
 }
 
 function fill(template: string, params: Record<string, string | number>): string {

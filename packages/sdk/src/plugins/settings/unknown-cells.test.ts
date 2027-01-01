@@ -107,7 +107,7 @@ describe("助手定义文件里的未知格：点名一次", () => {
 
     expect(app.agents.list().some((one) => one.id === "mine")).toBe(true);
     expect(warnings.filter((line) => line.includes("smokeNote"))).toEqual([
-      `Cannot read smokeNote of "${file}": unknown field, ignored`,
+      `Cannot read smokeNote of agent definition "${file}": unknown field, ignored`,
     ]);
 
     expect(app.agents.document("mine")?.smokeNote).toBe(true);

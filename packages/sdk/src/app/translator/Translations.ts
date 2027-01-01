@@ -16,8 +16,8 @@ export class Translations {
   private defaultT: Translator | undefined;
 
   private readonly tables: Record<Language, Map<string, string>> = {
-    zh: new Map(),
     en: new Map(),
+    zh: new Map(),
   };
 
   private readonly reported = new Set<string>();

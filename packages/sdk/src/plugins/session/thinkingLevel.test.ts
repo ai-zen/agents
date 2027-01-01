@@ -203,7 +203,7 @@ describe("助手定义的 model_params.reasoning_level", () => {
 
     expect(app.agents.get("default")?.model_params.reasoning_level).toBe("high");
     expect(warnings).toContain(
-      `Cannot read model_params.smokeNote of "${join(paths.agentsDir, "default.json")}": unknown field, ignored`,
+      `Cannot read model_params.smokeNote of agent definition "${join(paths.agentsDir, "default.json")}": unknown field, ignored`,
     );
   });
 

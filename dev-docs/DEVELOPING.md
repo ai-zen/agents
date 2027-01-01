@@ -39,6 +39,7 @@ $ pnpm --filter @ai-zen/agents-sdk exec tsc --noEmit -p tsconfig.test.json
 $ pnpm dev            # 编 host 依赖链后 node packages/host/dist/cli.js serve，本机起一台宿主
 $ pnpm format         # prettier --write（ignore 走 .prettierignore）
 $ pnpm scan:secrets   # scripts/scan-secrets.mjs；pre-commit 钩子（.githooks/）也扫
+$ pnpm --filter @ai-zen/agents-sdk run guard:i18n   # i18n 守卫（裸中文基线与词典占位符）
 ```
 
 sdk 还有两档测试：`pnpm --filter @ai-zen/agents-sdk test:e2e`（`vitest.e2e.config.ts`，只跑 `test/e2e-*.test.ts`）
@@ -81,5 +82,5 @@ sdk 还有两档测试：`pnpm --filter @ai-zen/agents-sdk test:e2e`（`vitest.e
 
 ## 改完自检
 
-`tsc` 0 error、`pnpm build`、`sdk` 全套绿。工作规约见
+`tsc` 0 error、`pnpm build`、`sdk` 全套绿；动了文案顺带跑 `pnpm --filter @ai-zen/agents-sdk run guard:i18n`。工作规约见
 [`../AGENTS.md`](../AGENTS.md)。

@@ -152,7 +152,7 @@ describe("定义行的扩展格：两条用量阈值由 handoff / guard 认领",
     expect(app.agents.list().some((one) => one.id === "extra")).toBe(true);
 
     expect(warnings.filter((line) => line.includes("smokeNote"))).toEqual([
-      `Cannot read smokeNote of "${join(agentsDir, "extra.json")}": unknown field, ignored`,
+      `Cannot read smokeNote of agent definition "${join(agentsDir, "extra.json")}": unknown field, ignored`,
     ]);
   });
 });

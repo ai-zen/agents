@@ -170,21 +170,28 @@
 
 ## 十五、i18n
 
-**SDK：中文源串当键。** 用户可见的文案（日志、通知、抛给调用方的错误、设置项 `label`、ACP 客户端文案）一律写中文源串，经 `t(...)` 出：有 `app` 的地方用 `app.translator.t`，会话上下文用 `app.translator.at(where)`（语言取自该 scope 的 `settings.language`，每次调用现读，不是快照）；纯函数接一个 `t: Translator = passThrough` 参数，由调用方把自己手上的 `t` 传下来。英文在 `app/translator/en.ts`（`Record<string, string>`），缺译时 warn 一次并回退源串。`translator` 自己的 `[i18n] …` 诊断行仍是英文，它不走 `t` 也不可能走。
+**原生语言是英语。** 用户可见的文案（日志、通知、抛给调用方的错误、设置项 `title` / `label`、ACP 客户端文案）以英文为源串写，经 `t(...)` 出：有 `app` 的地方用 `app.translator.t`，会话上下文用 `app.translator.at(where)`（语言取自该 scope 的 `settings.language`，每次调用现读，不是快照）；纯函数接一个 `t: Translator = passThrough` 参数（缺省返回英文源串并按参数填占位符），由调用方把自己手上的 `t` 传下来。中文译文在 `app/translator/zh.ts`（`Record<英文源串, 中文译文>`）；`language` 为 `en` 时直接返回英文源串，为 `zh` 时先查插件登记表、再查 `zh.ts`，英文源串缺中文译文时 warn 一次并回落英文源串。`languageOf` 对未知或空语言标签警告一次并回落 `en`。`translator` 自己的 `[i18n] …` 诊断行固定英文，它不走 `t` 也不可能走。
 
-**模型侧文案不走 translator。** 工具描述、工具回给模型的结果与错误、提示词模板、`scan-guard` 的拦截理由、`factory/` 里的端点与模型描述保持英文：它们是给模型的输入，不是界面。
+**P0 过渡层（P1 删除）。** 当前调用点仍写中文源串（P1 才批量改成英文源串）；`app/translator/en.ts` 由 `zh.ts` 反向得到「中文源串 → 英文源串」的过渡表，让英文界面在 P1 之前继续工作；中文界面下中文源串直接返回，英文界面缺英文译文的旧源串 warn 一次并显示源串。`app/translator/i18nGuard.test.ts` 与 `i18n-baseline.json` 守住：生产源码不许新增裸中文、字面量 `t(...)` 的源串必须有对应译文、占位符一致；P1 翻转调用点后把基线清零并删掉过渡表与过渡分支。
+
+**模型侧文案固定英文，不走 translator。** 工具描述、工具回给模型的结果与错误、隐藏消息的 source label、提示词模板、`scan-guard` 的拦截理由、`factory/` 里的端点与模型描述一律英文，不随 `settings.language` 切换；旧数据里的中文 source label 兼容在 P1 按读取侧处理。
 
 **插件登记自己的文案。** 扩展点是 `app.translator.register(table)`：
 
 ```ts
-app.translator.register({ en: { "中文源串": "English" }, zh: { "中文源串": "换一种中文写法" } });
+app.translator.register({
+  zh: { "English source": "中文译文" },
+  en: { "English source": "Another English" },
+});
 ```
 
-键就是中文源串（所以中文不必登记）。查表顺序：已登记的各语言表 → 内置 `en`（语言为 `en` 时）→ 源串。登记在 `install` 里做，记进插件的作用域（`app.record`），`uninstall` 时撤回；`Translations` 的 deps 因此是 `Pick<App, "settings" | "log" | "record" | "seed">`，App 构造处直接把 `this` 传进去。
+键就是英文源串（所以英文不必登记，`en` 只在要覆盖源串时才写）。查表顺序：已登记的各语言表 → 内置 `zh` 表（语言为 `zh` 时）→ 英文源串。登记在 `install` 里做，记进插件的作用域（`app.record`），`uninstall` 时撤回；`Translations` 的 deps 因此是 `Pick<App, "settings" | "log" | "record" | "seed">`，App 构造处直接把 `this` 传进去。
 
-**设置项 `label` 在宿主侧翻。** `Settings.register` 的 `label` 写中文源串，`Settings.rowsIn` 按该层所在语言翻（`Settings` 收一个 `translatorAt(where)`，`SettingsPlugin` 传 `app.translator.at`），所以 `settings.get` / `settings.set` 发给客户端的 `label` 已经是当前语言，客户端不用猜。
+**设置项 `label` 在宿主侧翻。** `Settings.register` 的 `title` / `label` 写英文源串，`Settings.rowsIn` 按该层所在语言翻（`Settings` 收一个 `translatorAt(where)`，`SettingsPlugin` 传 `app.translator.at`），所以 `settings.get` / `settings.set` 发给客户端的 `label` 已经是当前语言，客户端不用猜。
 
-**CLI：dotted 键。** `cli/src/i18n/{zh,en}.ts` 用稳定的键名（`session.notVisible`、`cmd.upgrade.remoteHost`、`stdio.savedSession`），界面文案一律 `t("key", params)`，`stdio` 那一档与 TUI 一样先按偏好 / 系统语言定语言；`src/i18n/dict-guard.test.ts` 守住「键在词典里」与「词典里没有取不到的死键」。两套机制不做强合：SDK 用源串当键是为了插件能就地登记自己新写的句子（源码即文案），CLI 用 dotted 键是因为那是它自家的界面、键名要稳。
+**CLI：dotted 键。** `cli/src/i18n/{en,zh}.ts` 用稳定的键名（`session.notVisible`、`cmd.upgrade.remoteHost`、`stdio.savedSession`），界面文案一律 `t("key", params)`；`SUPPORTED_LOCALES` 为 `["en", "zh"]`、`DEFAULT_LOCALE` 为 `en`，当前语言缺 key 时先回落 `en` 词典，两本都没有才返回 key 本身。`stdio` 那一档与 TUI 一样先按偏好 / 系统语言定语言。`src/i18n/dict-guard.test.ts` 守中英词典一一对应、字面量 `t()` 的键在词典里、占位符一致与没有取不到的死键；`i18n-guard.test.ts` + `i18n-baseline.json` 守生产源码不许新增裸中文（P2 清理硬编码后清零基线）。两套机制不做强合：SDK 用源串当键是为了插件能就地登记自己新写的句子（源码即文案），CLI 用 dotted 键是因为那是它自家的界面、键名要稳。
+
+**测试隔离。** SDK 的 translator 每次调用现读 `settings.language`：用例切语言就改设置文件，不靠模块级开关。CLI 是模块级 `currentLocale`，用例改过语言必须 `afterEach(() => setLocale(DEFAULT_LOCALE))` 复位；裸中文扫描都跳过 `*.test.ts(x)` 与 `test-support/`。
 
 ## 十六、命名与字段
 
