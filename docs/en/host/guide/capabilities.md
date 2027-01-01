@@ -79,7 +79,7 @@ A default-exported tool object (`name`, `description`, `parameters`, `call`) or 
 
 A skill supplies working instructions on demand. A skill is a directory whose name is the skill id and which contains a `SKILL.md`; directories are searched from nearest to farthest — `<project>/.ai-zen/skills`, `<project>/.agents/skills`, `<data root>/v2/skills`, `~/.agents/skills` — and the nearer one wins for equal names.
 
-Skills **do not enter the capability list of the model**; instead they appear in the description of `load_skill` (one line of summary each). The body is read only when the model calls `load_skill { name }`, so only the bodies of skills actually used enter the context. Skills also serve as handoff templates: a handoff looks for a skill with the id `handoff` and uses a built-in template when there is none. For details see the [skills reference](../../sdk/plugins/skills.md).
+Skills **do not enter the capability list of the model**; instead they appear in the description of `load_skill` (one line of summary each). The body is read only when the model calls `load_skill { name }`, so only the bodies of skills actually used enter the context. Skills also serve as handoff templates: a handoff looks for a skill with the id `handoff` and uses a built-in template when there is none. The data root ships one official skill, `ai-zen`, written at host start into `<data root>/v2/skills/ai-zen/` and left untouched when the directory already exists: it describes where and how to change this runtime, for an Agent to load with `load_skill`. For details see the [skills reference](../../sdk/plugins/skills.md).
 
 ## MCP
 

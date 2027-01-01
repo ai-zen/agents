@@ -8,6 +8,7 @@ import {
   type FactorySettingsDocument,
   type FactoryTextModelDocument,
 } from "../app/seed.js";
+import { OFFICIAL_SKILLS } from "./officialSkills.js";
 import { OPENCODE_GO_ENDPOINT, OPENCODE_GO_MODELS } from "./opencode-go.js";
 
 const DEFAULT_AGENT_ID = "default";
@@ -666,6 +667,7 @@ export function factoryDocuments(): FactoryDocuments {
     settings: FACTORY_SETTINGS,
     agents: factoryAgentsOf(process.platform),
     mcp: FACTORY_MCP_CONFIG,
+    skills: OFFICIAL_SKILLS,
   });
 }
 

@@ -27,6 +27,10 @@ Skills are looked up in the following order, and for the same id the nearer laye
 - A directory without `SKILL.md`, whose `SKILL.md` cannot be read, or whose `name` is missing or empty contributes no skill; a skill of the same id in a farther layer still takes effect.
 - A skill that fails validation still loads; each problem is logged as a warning in the form `[skills] {id}: {field} — {why}`: `name` exceeding 64 characters, `name` not matching `^[a-z0-9]+(-[a-z0-9]+)*$`, or `name` differing from the directory name; `description` missing or exceeding 1024 characters; `compatibility` exceeding 500 characters. A missing `description` is only a warning, and the skill still loads.
 
+## The official skill
+
+The data root ships one skill, `ai-zen` (`<data root>/v2/skills/ai-zen/`: `SKILL.md` and six reference files): the startup bootstrap writes it when the directory is missing and leaves an existing directory untouched (it can be edited or deleted; deleting it brings it back at the next start). It says how to change this runtime — settings, assistant definitions, skills, user tools, MCP servers, user plugins, scheduled tasks and working across sessions — for an Agent to load on demand with `load_skill { name: "ai-zen" }`; its sub-files are read by the directory path `load_skill` returns.
+
 ## `load_skill`
 
 - Parameters: `name` (the skill id); The parameter description lists the available skills as `  - <id>: <description>` (`No description` when a skill has none, `No Skills available` when there are none) and carries an `enum` whenever there are skills.

@@ -88,9 +88,20 @@ export interface FactoryMcpConfigDocument {
   readonly mcp_servers: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
 
+export interface FactorySkillFileDocument {
+  readonly path: string;
+  readonly content: string;
+}
+
+export interface FactorySkillDocument {
+  readonly id: string;
+  readonly files: readonly FactorySkillFileDocument[];
+}
+
 export interface FactoryDocuments {
   readonly models: FactoryModelsDocument;
   readonly settings: FactorySettingsDocument;
   readonly agents: readonly FactoryAgentDefinitionDocument[];
   readonly mcp: FactoryMcpConfigDocument;
+  readonly skills: readonly FactorySkillDocument[];
 }

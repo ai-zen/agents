@@ -1,4 +1,4 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -122,6 +122,53 @@ describe("出厂预装助手定义：default / router / worker", () => {
       ).toContain("Router");
     } finally {
       await app.stop();
+    }
+  });
+});
+
+describe("官方技能：ai-zen", () => {
+  const files = [
+    "SKILL.md",
+    "settings.md",
+    "agents.md",
+    "capabilities.md",
+    "plugins.md",
+    "sessions.md",
+    "schedules.md",
+  ];
+
+  it("出厂清单带一份 ai-zen 技能：SKILL.md 带合法 frontmatter，并列出子文件", () => {
+    const skill = factoryDocuments().skills.find((one) => one.id === "ai-zen");
+    expect(skill).toBeDefined();
+    expect(skill!.files.map((file) => file.path)).toEqual(files);
+    const body = skill!.files[0]!.content;
+    expect(body.startsWith("---\nname: ai-zen\ndescription: ")).toBe(true);
+    for (const name of files.slice(1)) {
+      expect(body).toContain(`(${name})`);
+    }
+  });
+
+  it("默认 App 起起来：技能写进数据根的 skills/ai-zen；已有的同名技能目录不再改写", async () => {
+    const d = await deps();
+    const first = withMemory(new App(d));
+    await first.start();
+    const dir = join(d.paths.generationDir, "skills", "ai-zen");
+    try {
+      expect((await readdir(dir)).sort()).toEqual([...files].sort());
+      expect(
+        (await readFile(join(dir, "SKILL.md"), "utf-8")).startsWith("---\nname: ai-zen\n"),
+      ).toBe(true);
+      await writeFile(join(dir, "SKILL.md"), "mine", "utf-8");
+    } finally {
+      await first.stop();
+    }
+
+    const second = withMemory(new App(d));
+    await second.start();
+    try {
+      expect(await readFile(join(dir, "SKILL.md"), "utf-8")).toBe("mine");
+    } finally {
+      await second.stop();
     }
   });
 });

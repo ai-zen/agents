@@ -6,7 +6,11 @@ import type { Clock, Log } from "./ports.js";
 import type { Translator } from "./translator/index.js";
 import { describe } from "./document.js";
 import { ownGenerationProblem, stamped } from "./generation.js";
-import type { FactoryAgentDefinitionDocument, FactoryDocuments } from "./seed.js";
+import type {
+  FactoryAgentDefinitionDocument,
+  FactoryDocuments,
+  FactorySkillDocument,
+} from "./seed.js";
 import { mcpFilePath } from "../plugins/mcp/discover.js";
 import type { NewNotice } from "../plugins/notice/Notices.js";
 
@@ -15,6 +19,7 @@ export type BootstrapOutcome = "seeded" | "recovered" | "synced" | "kept";
 export interface BootstrapReport {
   readonly agent: BootstrapOutcome;
   readonly mcp: BootstrapOutcome;
+  readonly skills: BootstrapOutcome;
 
   readonly archived: readonly { readonly path: string; readonly archived: string }[];
 }
@@ -84,9 +89,14 @@ export async function bootstrapDataRoot(
   if (mcpStep.archived !== undefined) archived.push({ ...mcpStep.archived });
   if (mcpStep.warning !== undefined) deps.log.warn(mcpStep.warning);
 
+  const skillSteps = await Promise.all(
+    seed.skills.map((skill) => ensureSeedSkill(paths.generationDir, skill)),
+  );
+
   return {
     agent: combinedOutcome(agentSteps.map((step) => step.outcome)),
     mcp: mcpStep.outcome,
+    skills: combinedOutcome(skillSteps.map((step) => step.outcome)),
     archived,
   };
 }
@@ -103,6 +113,21 @@ async function ensureDirs(paths: Paths): Promise<void> {
     mkdir(paths.generationDir, { recursive: true }),
     mkdir(paths.agentsDir, { recursive: true }),
   ]);
+}
+
+async function ensureSeedSkill(
+  generationDir: string,
+  skill: FactorySkillDocument,
+): Promise<BootstrapStep> {
+  const dir = join(generationDir, "skills", skill.id);
+  if (await exists(dir)) return { outcome: "kept" };
+
+  for (const file of skill.files) {
+    const path = join(dir, file.path);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, file.content, "utf-8");
+  }
+  return { outcome: "seeded" };
 }
 
 async function ensureSeedAgent(

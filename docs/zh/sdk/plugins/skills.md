@@ -27,6 +27,10 @@
 - 没有 `SKILL.md`、文件无法读取、或 `name` 缺失/为空的目录不提供技能；此时较远层的同名技能仍然生效。
 - 校验只记录告警，技能仍会加载（`name` 缺失或为空除外，见上一条）：`name` 超过 64 个字符、不符合 `^[a-z0-9]+(-[a-z0-9]+)*$`、或与目录名不一致；`description` 缺失或超过 1024 个字符；`compatibility` 超过 500 个字符。其中 `description` 缺失只记录告警，技能仍会加载。告警逐条记录为 `[skills] {id}：{field} — {why}`。
 
+## 官方技能
+
+数据根自带一份技能 `ai-zen`（`<数据根>/v2/skills/ai-zen/`：`SKILL.md` 与六份参考文件）：启动引导在目录不存在时写入，目录已存在时保持原样（可以编辑或删除，删除后下次启动重新写入）。它说明如何修改该运行环境的设置、助手定义、技能、用户工具、MCP 服务器、用户插件、定时任务与会话协作，供 Agent 用 `load_skill { name: "ai-zen" }` 按需加载，子文件按 `load_skill` 返回的目录路径读取。
+
 ## `load_skill`
 
 - 参数：`name`（技能 id）；参数说明列出当前可用的技能（`  - <id>: <description>`，没有描述时为 `No description`，没有可用技能时为 `No Skills available`），有可用技能时附带 `enum`。

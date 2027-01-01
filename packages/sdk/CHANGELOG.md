@@ -80,6 +80,8 @@ longer receives it when a handoff swaps it.
 
 - Refreshed the `opencode-go` factory models from the endpoint's current `/models` list: added `hy4`, `hy4-flash`, `mimo-v2.6-flash`, `mimo-v2.6-pro`, `glm-5.3-fast`, `kimi-k3.1-pro-fast`, `kimi-k3.2-flash`, `muse-ember-1.1`, `subq-savant-1.4` and `subq-savant-1.5` (chat completions for most, Responses for Muse Ember and SubQ Savant).
 
+- The data root carries one factory skill, `ai-zen` (`<data root>/v2/skills/ai-zen/`: `SKILL.md` plus six reference files): the startup bootstrap writes it when the directory is missing and leaves an existing one untouched, so every session can load it with `load_skill` to learn where and how to change this runtime (settings, assistant definitions, skills, user tools, MCP servers, user plugins, schedules, delegation). `FactoryDocuments` gains `skills` (empty in the testbed seed).
+
 ## [1.1.0] - 2026-11-09
 
 > Cancelling a handoff now means "go back to how it was". Before this release `Ctrl+C` only

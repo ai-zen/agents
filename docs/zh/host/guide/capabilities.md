@@ -79,7 +79,7 @@ export default {
 
 技能用于按需提供工作说明。一个技能是一个目录，目录名即技能 id，目录内需要 `SKILL.md`；按由近及远的顺序查找：`<项目>/.ai-zen/skills`、`<项目>/.agents/skills`、`<数据根>/v2/skills`、`~/.agents/skills`，同名时较近的一层优先。
 
-技能**不进入模型的能力清单**，而是进入 `load_skill` 的参数说明（每个技能一行摘要）；模型调用 `load_skill { name }` 时才读取正文，因此只有被使用的技能正文进入上下文。技能也用作交接模板：交接时查找 id 为 `handoff` 的技能，找不到时使用内置模板。细节见[技能参考](../../sdk/plugins/skills.md)。
+技能**不进入模型的能力清单**，而是进入 `load_skill` 的参数说明（每个技能一行摘要）；模型调用 `load_skill { name }` 时才读取正文，因此只有被使用的技能正文进入上下文。技能也用作交接模板：交接时查找 id 为 `handoff` 的技能，找不到时使用内置模板。数据根自带官方技能 `ai-zen`（随宿主启动写入 `<数据根>/v2/skills/ai-zen/`，目录已存在时不改写）：它说明本机运行环境里各类改动的位置与格式，供 Agent 通过 `load_skill` 按需读取。细节见[技能参考](../../sdk/plugins/skills.md)。
 
 ## MCP
 

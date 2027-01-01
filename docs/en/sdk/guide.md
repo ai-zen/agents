@@ -81,7 +81,7 @@ app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 
 ## Starting and stopping
 
-`app.start()` acquires the data-root lock, writes the default agent definition and the user-level `mcp.json`, installs the registered plugins by `requires` and registration order, and then sends the start-up notices. `app.stop()` closes every running session, calls each plugin's `uninstall` in reverse install order, and finally releases the lock. One data root holds one app at a time; a second instance names the process that holds the lock. The semantics and failure cases of `app.use` / `app.install` / `app.unuse` are described in the [agents-sdk API reference](./reference.md).
+`app.start()` acquires the data-root lock, writes the default agent definitions, the official skill and the user-level `mcp.json`, installs the registered plugins by `requires` and registration order, and then sends the start-up notices. `app.stop()` closes every running session, calls each plugin's `uninstall` in reverse install order, and finally releases the lock. One data root holds one app at a time; a second instance names the process that holds the lock. The semantics and failure cases of `app.use` / `app.install` / `app.unuse` are described in the [agents-sdk API reference](./reference.md).
 
 ## Writing a plugin
 

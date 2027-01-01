@@ -80,7 +80,7 @@ app.use(new MemoryBlobsPlugin(new MemoryBlobs()));
 
 ## 启动与停止
 
-`app.start()` 依次获取数据根锁、写入默认助手定义与用户级 `mcp.json`、按 `requires` 与登记顺序安装插件，然后推送启动通知；`app.stop()` 关闭所有运行中的会话、按安装逆序调用各插件的 `uninstall`，最后释放锁。同一数据根同时只允许一个 App，第二个实例会指明占用锁的进程号。`app.use` / `app.install` / `app.unuse` 的语义与失败情形见 [agents-sdk API 参考](./reference.md)。
+`app.start()` 依次获取数据根锁、写入默认助手定义、官方技能与用户级 `mcp.json`、按 `requires` 与登记顺序安装插件，然后推送启动通知；`app.stop()` 关闭所有运行中的会话、按安装逆序调用各插件的 `uninstall`，最后释放锁。同一数据根同时只允许一个 App，第二个实例会指明占用锁的进程号。`app.use` / `app.install` / `app.unuse` 的语义与失败情形见 [agents-sdk API 参考](./reference.md)。
 
 ## 编写插件
 

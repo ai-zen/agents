@@ -112,6 +112,7 @@ export function testSeed(): FactoryDocuments {
       },
     ],
     mcp: { mcp_servers: {} },
+    skills: [],
   };
 }
 
