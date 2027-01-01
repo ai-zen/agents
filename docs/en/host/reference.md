@@ -165,7 +165,7 @@ An example of `run/host.json`:
 {
   "pid": 41822,
   "url": "ws://127.0.0.1:8790",
-  "version": "2.0.0-alpha.28",
+  "version": "2.0.0-alpha.29",
   "dataRoot": "/home/you/.ai-zen",
   "started_at": "2026-12-21T09:00:00.000Z"
 }
