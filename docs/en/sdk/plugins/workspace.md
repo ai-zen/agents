@@ -6,7 +6,7 @@ The `workspace` plugin provides `app.workspaces`: it binds a working directory t
 
 | Item | Content |
 |---|---|
-| Exports | `WorkspacePlugin`, `Workspaces`, `Workspace`, `Sources`, `assemble`, `workspaceRoutes`, `workspaceRowSchema` and the types `WorkspaceRow`, `Candidate`, `Candidates`, `Source`, `Assembly`, `AssemblyRequest`, `AssemblyShape`, `Rejection`, `ReloadCounts`, `ReloadedSource`, `ReloadStage`, `WorkspaceReloadReport`; the plugin directory also exports `DomainName`, `REREAD_STAGES` and the types `WorkspacesDeps`, `WorkspaceDeps` |
+| Exports | `WorkspacePlugin`, `Workspaces`, `Workspace`, `Sources`, `assemble`, `workspaceRoutes`, `workspaceRowSchema` and the types `WorkspaceRow`, `Candidate`, `Candidates`, `Source`, `Assembly`, `AssemblyRequest`, `AssemblyShape`, `Rejection`, `ReloadCounts`, `ReloadedSource`, `ReloadStage`, `WorkspaceReloadReport`; the plugin directory also exports `DomainName` and the types `WorkspacesDeps`, `WorkspaceDeps` |
 | Plugin id | `workspace` |
 | Service field | `app.workspaces` (`Workspaces`) |
 | Routes | `workspace.list`, `workspace.ensure`, `workspace.remove`, `workspace.rename`, `workspace.files`, `workspace.reload` (`workspaceRoutes`) |

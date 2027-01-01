@@ -161,8 +161,6 @@ interface Tool {
   readonly name: string;
   readonly description: string;
   readonly parameters: AgentNS.ToolParameters;   // JSON Schema 形式的对象
-  readonly requires?: string;
-  readonly requiresModelInput?: "image" | "file";
   call(input: unknown, ctx: ToolCallContext): Promise<AgentNS.ToolResult>;
 }
 ```

@@ -28,7 +28,7 @@
 | `view_image` | 将本地图片存为素材并作为图片内容发送给模型 | `assets` 域；模型输入需含 `image` |
 | `generate_image` | 按文字描述生成图片并作为素材返回 | `assets` 域且目录中有图片模型 |
 
-`view_image` 与 `generate_image` 都在工具类上声明所需域 `assets`（`view_image` 另声明 `requiresModelInput = "image"`），`generate_image` 另要求模型目录中存在图片模型（`app.models.image_models()` 非空）。域不存在时装配报告记为 `missing-domain`，没有图片模型时记为 `image-models-missing`，模型不支持图片输入时记为 `model-input`。各工具的使用总览见[工具](../../host/guide/capabilities.md)。
+`view_image` 与 `generate_image` 的所需域与模型条件声明在 `BuiltinSource` 的候选元数据里（`view_image` 带 `requires: "assets"` 与 `requiresModelInput: "image"`，`generate_image` 带 `requires: "assets"` 与 `requiresImageModels: true`），工具类本身不携带这些字段。`generate_image` 另要求模型目录中存在图片模型（`app.models.image_models()` 非空）。域不存在时装配报告记为 `missing-domain`，没有图片模型时记为 `image-models-missing`，模型不支持图片输入时记为 `model-input`。各工具的使用总览见[工具](../../host/guide/capabilities.md)。
 
 ## 参数与结果
 

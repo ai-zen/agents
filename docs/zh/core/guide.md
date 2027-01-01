@@ -63,7 +63,7 @@ pong
 ## 模型与工具的提供方式
 
 - **模型**：实现 `Model` 的四个受保护方法即可。`formatBody` 转换请求体，`post` 发送并返回原始流，`formatStream` 把原始流转成 `AgentNS.Delta` 增量流，`formatError` 把异常转成 `AgentError`。`declaration` 声明输入类型（`text` / `image` / `file`）、是否支持工具，以及可选的上下文与思考档位；内核原样传递消息，不读取该声明，它供调用方（例如 SDK 的工具与模型能力判定）使用。
-- **工具**：把实现了 `name`、`description`、`parameters` 与 `call` 的对象放入 `tools` 数组即可；`CallbackTool` 用回调实现同一接口。`requires` 与 `requiresModelInput` 由使用方判定，内核只负责在模型请求工具时按名称查找并并发执行。
+- **工具**：把实现了 `name`、`description`、`parameters` 与 `call` 的对象放入 `tools` 数组即可；`CallbackTool` 用回调实现同一接口。工具是否可用（如所需域、模型输入能力、图片模型条件）由 SDK 装配通过 `Candidate` 元数据判定（见 [agents-sdk](../sdk/guide.md)）；内核 `Tool` 接口不带这些字段，只负责在模型请求工具时按名称查找并并发执行。
 - **消息**：构造时传入 `messages` 作为历史开头；此后消息数组就是全部状态，下一批开始时由修复步骤纠正半截消息与未配对的工具结果。
 - **素材**：消息的 `content` 只有 `text` 与 `asset`（`{ type: "asset", asset_id }`，可带 `mime_type`、`width`、`height`、`label`）两类段；素材的字节由使用方自己保管，内核把段原样交给模型适配器，由适配器解析成本家协议的图片或文件块。
   ```ts

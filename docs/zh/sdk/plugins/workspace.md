@@ -6,7 +6,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 导出 | 包根导出 `WorkspacePlugin`、`Workspaces`、`Workspace`、`Sources`、`assemble`、`workspaceRoutes`、`workspaceRowSchema` 与类型 `WorkspaceRow`、`Candidate`、`Candidates`、`Source`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`WorkspaceReloadReport`；插件目录内另导出 `DomainName`、`REREAD_STAGES` 与类型 `WorkspacesDeps`、`WorkspaceDeps` |
+| 导出 | 包根导出 `WorkspacePlugin`、`Workspaces`、`Workspace`、`Sources`、`assemble`、`workspaceRoutes`、`workspaceRowSchema` 与类型 `WorkspaceRow`、`Candidate`、`Candidates`、`Source`、`Assembly`、`AssemblyRequest`、`AssemblyShape`、`Rejection`、`ReloadCounts`、`ReloadedSource`、`ReloadStage`、`WorkspaceReloadReport`；插件目录内另导出 `DomainName` 与类型 `WorkspacesDeps`、`WorkspaceDeps` |
 | 插件 id | `workspace` |
 | 服务字段 | `app.workspaces`（`Workspaces`） |
 | 路由 | `workspace.list`、`workspace.ensure`、`workspace.remove`、`workspace.rename`、`workspace.files`、`workspace.reload`（`workspaceRoutes`） |

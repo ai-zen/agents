@@ -53,7 +53,7 @@ sdk 还有两档测试：`pnpm --filter @ai-zen/agents-sdk test:e2e`（`vitest.e
 的基线另见它自己的文档。
 
 用例台面在 `packages/sdk/test/`（`bed.ts` 起一台内存 store 的真 `App`，`fixtures/` 是 MCP elicitation
-那两个小服务器）。`test/e2e-relay.test.ts` 与 `test/e2e-acp.test.ts` 也在默认套件里（`vitest.config.ts`
+那两个小服务器与 `tool-definitions.json`（`unknown-tool-hint` 的工具定义快照））。`test/e2e-relay.test.ts` 与 `test/e2e-acp.test.ts` 也在默认套件里（`vitest.config.ts`
 的 include 列着它们），要 `packages/{relay,host}/dist` 已经 build 过（根 `pnpm test` 的 `pnpm -r build` 先把
 它们编出来）；其余用例不需要仓库外的夹具、真实 API 或本机服务。
 
@@ -64,12 +64,12 @@ sdk 还有两档测试：`pnpm --filter @ai-zen/agents-sdk test:e2e`（`vitest.e
 | 一把内置工具、命令运行与输出护栏 | `packages/sdk/src/plugins/builtin-tools/`（`ExecTool.ts`、`commandRun.ts`、`outputGuard.ts`…） |
 | 一条 tRPC 路由 | `packages/sdk/src/plugins/trpc/routes/<域>.ts`，由该域插件的 `install` 推进 `app.routes`；宿主自己的在 `routes/host.ts` |
 | 一个域服务 / 行 schema | `packages/sdk/src/plugins/<域>/`（`Xxx.ts` 服务、`records.ts` 出参 schema、`index.ts` 插件类） |
-| 出厂数据（端点、模型、助手、MCP、设置默认） | `packages/sdk/src/factory/index.ts`；官方技能在 `factory/officialSkills.ts` |
+| 出厂数据（端点、模型、助手、MCP、设置默认） | 端点与文本/图片模型目录在 `packages/sdk/src/factory/catalog.ts`（`FACTORY_MODELS`）；助手定义、设置默认与 MCP 默认在 `factory/index.ts`；官方技能在 `factory/officialSkills.ts` |
 | 出厂设置格 | `packages/sdk/src/plugins/settings/core.ts` |
 | 交接 / 防护阈值 | `packages/sdk/src/plugins/handoff/cells.ts`（`DEFAULT_HANDOFF_LINE`）、`guard/cells.ts`（`DEFAULT_GUARD_LINE`） |
 | 存储表与迁移 | `packages/sdk/src/plugins/sqlite-store/`（`SqliteCore.ts` 建表、`migrate.ts` 逐级迁移、`app/legacy.ts` 旧字段改名表） |
 | 运行期路径 | `packages/sdk/src/app/paths.ts` |
-| 宿主命令 | `packages/host/src/cli.ts`（解析与 usage）、`index.ts`（产品插件清单） |
+| 宿主命令 | `packages/host/src/cli.ts`（入口与分派）、`packages/host/src/cli/`（`options.ts` 解析与 usage，`serve.ts` / `send.ts` / `token.ts` / `acp.ts` / `stop.ts` 各子命令）、`index.ts`（产品插件清单） |
 | 中继协议 | `packages/relay/src/protocol.ts`（zod）、`Relay.ts`（服务器）、`Online.ts`（在线状态与同 id 顶替） |
 
 ## 加一颗插件
